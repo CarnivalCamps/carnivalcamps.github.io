@@ -1,0 +1,549 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Carnival Camps — Apps para Emprendedores, Makers 3D y Traders P2P</title>
+  <meta name="description" content="Estudio independiente creador de Etolapp (gestión integral de impresión 3D, pedidos, filamentos y ferias) y P2P Trade Tracker (control de operaciones y rentabilidad P2P)." />
+  <meta name="theme-color" content="#1B1B19" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --paper: #F4F1EA;
+      --paper-card: #FBFAF6;
+      --ink: #1B1B19;
+      --ink-soft: #57534A;
+      --border: #D6CFC1;
+      --oxide: #D94E1F;
+      --amber: #E8A817;
+      --emerald: #2B8A3E;
+      --petrol: #1D5E8C;
+      --brass: #C98A2C;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --paper: #151412;
+        --paper-card: #1F1E1B;
+        --ink: #F4F1EA;
+        --ink-soft: #B5AFA2;
+        --border: #33312C;
+      }
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background-color: var(--paper);
+      color: var(--ink);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .top-stripe {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      height: 5px;
+      width: 100%;
+    }
+    .top-stripe span:nth-child(1) { background: var(--oxide); }
+    .top-stripe span:nth-child(2) { background: var(--amber); }
+    .top-stripe span:nth-child(3) { background: var(--emerald); }
+    .top-stripe span:nth-child(4) { background: var(--petrol); }
+
+    .container {
+      max-width: 1080px;
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+
+    header {
+      border-bottom: 1px solid var(--border);
+      padding: 20px 0;
+    }
+
+    .nav-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .studio-brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      text-decoration: none;
+      color: var(--ink);
+    }
+
+    .studio-mark {
+      width: 36px;
+      height: 36px;
+      border-radius: 8px;
+      background: #1B1B19;
+      border: 1px solid var(--border);
+      display: grid;
+      place-items: center;
+      color: #F4F1EA;
+      font-family: 'Barlow Condensed', sans-serif;
+      font-weight: 700;
+      font-size: 1.2rem;
+      letter-spacing: 0.04em;
+    }
+
+    .studio-name {
+      font-family: 'Barlow Condensed', sans-serif;
+      font-weight: 700;
+      font-size: 1.5rem;
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+    }
+
+    .nav-links {
+      display: flex;
+      gap: 20px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+
+    .nav-links a {
+      color: var(--ink-soft);
+      text-decoration: none;
+      font-size: 0.94rem;
+      font-weight: 500;
+      transition: color 0.15s ease;
+    }
+
+    .nav-links a:hover {
+      color: var(--oxide);
+    }
+
+    .hero {
+      padding: 64px 0 48px;
+    }
+
+    .eyebrow {
+      display: inline-block;
+      font-family: 'Barlow Condensed', sans-serif;
+      font-weight: 700;
+      font-size: 0.95rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--oxide);
+      margin-bottom: 12px;
+    }
+
+    .hero h1 {
+      font-family: 'Barlow Condensed', sans-serif;
+      font-weight: 700;
+      font-size: clamp(2.4rem, 5vw, 3.8rem);
+      line-height: 1.05;
+      text-transform: uppercase;
+      max-width: 780px;
+      margin-bottom: 18px;
+    }
+
+    .hero p {
+      font-size: 1.12rem;
+      color: var(--ink-soft);
+      max-width: 660px;
+    }
+
+    .apps-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+      gap: 28px;
+      padding: 16px 0 64px;
+    }
+
+    .app-card {
+      background: var(--paper-card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 32px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 24px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .app-card::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 4px;
+    }
+
+    .app-card.etolapp::before {
+      background: linear-gradient(90deg, var(--oxide) 0 25%, var(--amber) 25% 50%, var(--emerald) 50% 75%, var(--petrol) 75% 100%);
+    }
+
+    .app-card.p2p::before {
+      background: linear-gradient(90deg, var(--petrol), var(--emerald));
+    }
+
+    .app-header {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+    }
+
+    .app-icon {
+      width: 72px;
+      height: 72px;
+      border-radius: 16px;
+      flex-shrink: 0;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.12);
+    }
+
+    .app-tag {
+      display: inline-block;
+      font-size: 0.76rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      padding: 3px 9px;
+      border-radius: 6px;
+      margin-bottom: 6px;
+    }
+
+    .tag-maker {
+      background: rgba(217, 78, 31, 0.14);
+      color: var(--oxide);
+    }
+
+    .tag-fintech {
+      background: rgba(29, 94, 140, 0.15);
+      color: var(--petrol);
+    }
+
+    @media (prefers-color-scheme: dark) {
+      .tag-fintech {
+        background: rgba(66, 153, 225, 0.18);
+        color: #7CC4FA;
+      }
+    }
+
+    .app-title {
+      font-family: 'Barlow Condensed', sans-serif;
+      font-size: 1.85rem;
+      font-weight: 700;
+      line-height: 1.1;
+    }
+
+    .app-desc {
+      color: var(--ink-soft);
+      font-size: 0.98rem;
+      margin-top: 14px;
+    }
+
+    .feature-list {
+      list-style: none;
+      margin-top: 18px;
+      display: grid;
+      gap: 10px;
+    }
+
+    .feature-list li {
+      font-size: 0.93rem;
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+    }
+
+    .feature-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      margin-top: 8px;
+      flex-shrink: 0;
+    }
+
+    .dot-oxide { background: var(--oxide); }
+    .dot-petrol { background: var(--emerald); }
+
+    .card-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border);
+    }
+
+    .btn-play {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      background: var(--ink);
+      color: var(--paper);
+      text-decoration: none;
+      font-weight: 600;
+      font-size: 0.95rem;
+      padding: 13px 20px;
+      border-radius: 10px;
+      transition: transform 0.12s ease, opacity 0.12s ease;
+    }
+
+    .btn-play:hover {
+      opacity: 0.92;
+      transform: translateY(-1px);
+    }
+
+    .meta-links {
+      display: flex;
+      gap: 16px;
+      flex-wrap: wrap;
+      font-size: 0.84rem;
+    }
+
+    .meta-links a {
+      color: var(--ink-soft);
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+
+    .meta-links a:hover {
+      color: var(--oxide);
+    }
+
+    .support-box {
+      background: var(--paper-card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 32px;
+      margin-bottom: 64px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 24px;
+      flex-wrap: wrap;
+    }
+
+    .support-box h2 {
+      font-family: 'Barlow Condensed', sans-serif;
+      font-size: 1.7rem;
+      text-transform: uppercase;
+      margin-bottom: 6px;
+    }
+
+    .support-box p {
+      color: var(--ink-soft);
+      font-size: 0.96rem;
+      max-width: 560px;
+    }
+
+    .btn-outline {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      border: 1.5px solid var(--ink);
+      color: var(--ink);
+      text-decoration: none;
+      font-weight: 600;
+      font-size: 0.95rem;
+      padding: 12px 20px;
+      border-radius: 10px;
+    }
+
+    .btn-outline:hover {
+      background: var(--ink);
+      color: var(--paper);
+    }
+
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 28px 0 40px;
+      color: var(--ink-soft);
+      font-size: 0.88rem;
+    }
+
+    .footer-inner {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .footer-links {
+      display: flex;
+      gap: 18px;
+      flex-wrap: wrap;
+    }
+
+    .footer-links a {
+      color: var(--ink-soft);
+      text-decoration: none;
+    }
+
+    .footer-links a:hover {
+      color: var(--ink);
+      text-decoration: underline;
+    }
+  </style>
+</head>
+<body>
+  <div class="top-stripe"><span></span><span></span><span></span><span></span></div>
+
+  <header>
+    <div class="container nav-bar">
+      <a href="/" class="studio-brand">
+        <div class="studio-mark">CC</div>
+        <span class="studio-name">Carnival Camps</span>
+      </a>
+      <nav class="nav-links">
+        <a href="#apps">Aplicaciones</a>
+        <a href="https://carnivalcamps.github.io/etolapp-privacy/">Privacidad Etolapp</a>
+        <a href="/eliminar-cuenta.html">Eliminación de datos</a>
+        <a href="#soporte">Soporte</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="hero">
+      <span class="eyebrow">Estudio Independiente de Software</span>
+      <h1>Herramientas precisas para emprendedores reales</h1>
+      <p>
+        En <strong>Carnival Camps</strong> diseñamos aplicaciones rápidas, claras y confiables para controlar costos, inventarios, pedidos y rentabilidad diaria desde tu teléfono, incluso sin conexión a internet.
+      </p>
+    </section>
+
+    <section id="apps" class="apps-grid">
+      <!-- APP 1: ETOLAPP -->
+      <article class="app-card etolapp">
+        <div>
+          <div class="app-header">
+            <!-- Concepto 3B Workshop Badge Vector Emblem -->
+            <svg class="app-icon" viewBox="0 0 108 108" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Logo de Etolapp">
+              <rect width="108" height="108" rx="24" fill="#1B1B19"/>
+              <rect x="70" y="27.5" width="12" height="11" rx="3" fill="#D94E1F"/>
+              <rect x="70" y="40.5" width="13.5" height="11" rx="3" fill="#E8A817"/>
+              <rect x="70" y="53.5" width="12.5" height="11" rx="3" fill="#2B8A3E"/>
+              <rect x="70" y="66.5" width="11" height="11" rx="3" fill="#1D5E8C"/>
+              <path d="M33 25 H69 Q73 25 73 29 V79 Q73 83 69 83 H29 Q25 83 25 79 V33 Z" fill="#F4F1EA" stroke="#CFC8B9" stroke-width="1.4"/>
+              <rect x="41" y="32" width="14.5" height="7.6" rx="1.4" fill="#2B313B"/>
+              <rect x="45.8" y="32" width="5" height="7.6" fill="#4B5563"/>
+              <rect x="50.8" y="32" width="3.8" height="7.6" fill="#C98A2C"/>
+              <path d="M41.8 39.6 H54.6 L52.2 42.6 H44.2 Z" fill="#2B313B"/>
+              <path d="M44.2 42.7 H52.2 L49.4 48.5 H47.0 Z" fill="#C98A2C"/>
+              <path d="M44.2 42.7 H48.2 V48.5 H47.0 Z" fill="#2B313B"/>
+              <path d="M48.2 48.7 C48.2 55.8 34.5 50.2 33.4 59.4 C32.4 68 38.4 72 43.2 72 H66.2" fill="none" stroke="#D94E1F" stroke-width="3" stroke-linecap="round"/>
+              <rect x="40.4" y="63" width="5" height="8" rx="1.4" fill="#D94E1F"/>
+              <rect x="47.2" y="58.4" width="5" height="12.6" rx="1.4" fill="#E8A817"/>
+              <rect x="54" y="53.5" width="5" height="17.5" rx="1.4" fill="#2B8A3E"/>
+              <rect x="60.8" y="48" width="5" height="23" rx="1.4" fill="#1D5E8C"/>
+            </svg>
+            <div>
+              <span class="app-tag tag-maker">Impresión 3D · Taller</span>
+              <h2 class="app-title">Etolapp · Taller e Impresión</h2>
+            </div>
+          </div>
+
+          <p class="app-desc">
+            El sistema operativo de bolsillo para emprendedores de impresión 3D y talleres makers: cotiza piezas multicolor, organiza pedidos, controla bobinas y vende en ferias.
+          </p>
+
+          <ul class="feature-list">
+            <li><span class="feature-dot dot-oxide"></span><span><strong>Calculadora Pro (FDM, Resina y AMS):</strong> material, filamentos extra/purga, accesorios, energía, desgaste y conversión Recargo ↔ Margen.</span></li>
+            <li><span class="feature-dot dot-oxide"></span><span><strong>Pedidos y Proformas PDF por WhatsApp:</strong> folios profesionales, fotos de referencia, anticipos, reservas de stock y entregas.</span></li>
+            <li><span class="feature-dot dot-oxide"></span><span><strong>Inventario de Bobinas, Feria y Vitrina:</strong> control por gramo con tara, cobro rápido sin anuncios en feria y catálogo limpio para clientes.</span></li>
+            <li><span class="feature-dot dot-oxide"></span><span><strong>Offline-first + Taller en la Nube:</strong> respaldos ZIP locales o sincronización en tiempo real entre socios y vendedores.</span></li>
+          </ul>
+        </div>
+
+        <div class="card-actions">
+          <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap:10px;">
+            <a class="btn-play" style="background:var(--oxide); color:#fff;" href="/etolapp/">
+              Abrir App Web (iOS / PC)
+            </a>
+            <a class="btn-play" href="https://play.google.com/store/apps/details?id=com.etolapp.app" target="_blank" rel="noopener">
+              Google Play (Android)
+            </a>
+          </div>
+          <div class="meta-links">
+            <a href="https://carnivalcamps.github.io/etolapp-privacy/">Política de privacidad</a>
+            <a href="/eliminar-cuenta.html">Eliminar cuenta o datos en la nube</a>
+          </div>
+        </div>
+      </article>
+
+      <!-- APP 2: P2P TRADE TRACKER -->
+      <article class="app-card p2p">
+        <div>
+          <div class="app-header">
+            <svg class="app-icon" viewBox="0 0 108 108" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Logo de P2P Trade Tracker">
+              <rect width="108" height="108" rx="24" fill="#132A3E"/>
+              <rect x="18" y="18" width="72" height="72" rx="16" fill="#1D5E8C" fill-opacity="0.28" stroke="#3B82B6" stroke-width="1.5"/>
+              <path d="M30 66 L45 51 L56 59 L76 37" fill="none" stroke="#38B261" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M65 37 H76 V48" fill="none" stroke="#38B261" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M32 42 H54 M32 76 H76" stroke="#F4F1EA" stroke-opacity="0.7" stroke-width="3.2" stroke-linecap="round"/>
+            </svg>
+            <div>
+              <span class="app-tag tag-fintech">Finanzas · Trading P2P</span>
+              <h2 class="app-title">P2P Trade Tracker</h2>
+            </div>
+          </div>
+
+          <p class="app-desc">
+            Bitácora financiera dedicada a comerciantes y operadores P2P que necesitan registrar compras, ventas, comisiones y conocer su ganancia neta real por ciclo.
+          </p>
+
+          <ul class="feature-list">
+            <li><span class="feature-dot dot-petrol"></span><span><strong>Registro ágil de órdenes P2P:</strong> anota compras y ventas con tipos de cambio, comisiones de plataforma y métodos de pago.</span></li>
+            <li><span class="feature-dot dot-petrol"></span><span><strong>Cálculo real de spread y rentabilidad:</strong> visualiza tu margen neto por operación, día y período sin depender de hojas sueltas.</span></li>
+            <li><span class="feature-dot dot-petrol"></span><span><strong>Control de saldos y rotación:</strong> lleva seguimiento ordenado de tu capital operativo en fiat y activos digitales.</span></li>
+          </ul>
+        </div>
+
+        <div class="card-actions">
+          <a class="btn-play" href="https://play.google.com/store/apps/details?id=com.tradetracker.p2p" target="_blank" rel="noopener">
+            Descargar en Google Play
+          </a>
+          <div class="meta-links">
+            <a href="mailto:carnivalcamps@gmail.com?subject=Soporte%20P2P%20Trade%20Tracker">Soporte directo P2P Trade Tracker</a>
+          </div>
+        </div>
+      </article>
+    </section>
+
+    <section id="soporte" class="support-box">
+      <div>
+        <h2>Contacto y Soporte Oficial</h2>
+        <p>
+          ¿Tienes dudas, sugerencias o necesitas ayuda con <strong>Etolapp</strong> o <strong>P2P Trade Tracker</strong>? Escríbenos directamente al canal oficial de soporte de <strong>Carnival Camps</strong>.
+        </p>
+      </div>
+      <a class="btn-outline" href="mailto:carnivalcamps@gmail.com">
+        carnivalcamps@gmail.com
+      </a>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container footer-inner">
+      <span>© 2026 Carnival Camps · Todos los derechos reservados.</span>
+      <div class="footer-links">
+        <a href="https://carnivalcamps.github.io/etolapp-privacy/">Privacidad</a>
+        <a href="/eliminar-cuenta.html">Eliminación de datos</a>
+        <a href="/app-ads.txt">app-ads.txt</a>
+        <a href="mailto:carnivalcamps@gmail.com">carnivalcamps@gmail.com</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

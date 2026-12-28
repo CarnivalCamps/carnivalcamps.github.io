@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Etolapp Web — Taller e Impresión 3D (iOS &amp; PC)</title>
+  <meta name="description" content="Calculadora Pro de impresión 3D multicolor, modo vitrina, pedidos, inventario de filamento y sincronización en la nube para iPhone, iPad y PC." />
+  <meta name="theme-color" content="#1B1B19" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Etolapp" />
+  <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="top-accent-bar"><span></span><span></span><span></span><span></span></div>
+
+  <header class="board-header">
+    <div class="board-header-inner">
+      <div class="brand-row">
+        <img src="./icon-192.png" alt="Etolapp" class="brand-logo" />
+        <div>
+          <div class="header-title" id="header-title">Calcula tu impresión</div>
+          <div class="header-sub" id="header-sub">Etolapp Web · iOS &amp; PC</div>
+        </div>
+      </div>
+      <div class="header-badges">
+        <button type="button" class="sync-pill" id="sync-status-btn" title="Ir a Taller en la nube">
+          Modo local
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <div class="ios-banner" id="ios-install-banner" style="display:none;">
+    <div class="ios-banner-box">
+      <div>
+        <strong>Instala Etolapp en tu iPhone / iPad</strong>
+        <p>Toca el botón <strong>Compartir (□↑)</strong> en Safari y elige <strong>«Agregar a pantalla de inicio»</strong> para abrirla a pantalla completa y sin conexión.</p>
+      </div>
+      <button type="button" class="icon-btn" id="close-ios-banner" aria-label="Cerrar">✕</button>
+    </div>
+  </div>
+
+  <main class="app-main">
+    <!-- TAB 1: CALCULADORA PRO -->
+    <section class="tab-panel active" id="tab-calc">
+      <div class="calc-layout">
+        <div>
+          <div class="leaf-card">
+            <div class="section-head">
+              <h2 class="section-title"><span class="accent-bar"></span>Pieza y Material</h2>
+              <div class="segmented" role="group" aria-label="Tecnología">
+                <button type="button" class="active" data-tech="FDM">FDM</button>
+                <button type="button" data-tech="SLA">Resina</button>
+              </div>
+            </div>
+
+            <div class="field-grid">
+              <div class="field full">
+                <label for="c-name">Nombre del modelo o pieza</label>
+                <input id="c-name" type="text" placeholder="Ej. Soporte articulado / Llavero logo" />
+              </div>
+              <div class="field">
+                <label for="c-pieces">Piezas en la bandeja</label>
+                <input id="c-pieces" type="number" min="1" step="1" value="1" inputmode="numeric" />
+              </div>
+              <div class="field">
+                <label for="c-currency">Moneda</label>
+                <select id="c-currency">
+                  <option value="BOB">BOB (Bs)</option>
+                  <option value="USD">USD ($)</option>
+                  <option value="ARS">ARS ($)</option>
+                  <option value="CLP">CLP ($)</option>
+                  <option value="COP">COP ($)</option>
+                  <option value="MXN">MXN ($)</option>
+                  <option value="PEN">PEN (S/)</option>
+                  <option value="EUR">EUR (€)</option>
+                </select>
+              </div>
+              <div class="field full" id="cloud-spool-picker-wrap" style="display:none;">
+                <label for="c-spool-select">Usar bobina del inventario</label>
+                <select id="c-spool-select">
+                  <option value="">— Ingresar precio manual —</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="c-grams" id="lbl-material-qty">Filamento del lote (g)</label>
+                <input id="c-grams" type="number" min="0" step="0.1" value="45" inputmode="decimal" />
+              </div>
+              <div class="field">
+                <label for="c-mat-price" id="lbl-material-price">Costo por kg (1000 g)</label>
+                <input id="c-mat-price" type="number" min="0" step="0.01" value="160" inputmode="decimal" />
+              </div>
+            </div>
+          </div>
+
+          <div class="leaf-card">
+            <div class="section-head">
+              <h2 class="section-title"><span class="accent-bar accent-amber"></span>Multicolor (AMS) y Accesorios</h2>
+              <div style="display:flex; gap:6px;">
+                <button type="button" class="chip" id="add-extra-filament">+ Filamento</button>
+                <button type="button" class="chip" id="add-extra-accessory">+ Accesorio</button>
+              </div>
+            </div>
+            <p style="font-size:0.82rem; color:var(--ink-soft);">Agrega otros colores/purga AMS o insumos por unidad (argollas, imanes, empaque).</p>
+            <div class="extra-list" id="extra-filaments-list"></div>
+            <div class="extra-list" id="extra-accessories-list"></div>
+          </div>
+
+          <div class="leaf-card">
+            <div class="section-head">
+              <h2 class="section-title"><span class="accent-bar accent-petrol"></span>Tiempo, Energía y Taller</h2>
+            </div>
+            <div class="field-grid three">
+              <div class="field">
+                <label for="c-hours">Horas impresión</label>
+                <input id="c-hours" type="number" min="0" step="1" value="2" inputmode="numeric" />
+              </div>
+              <div class="field">
+                <label for="c-mins">Minutos (0–59)</label>
+                <input id="c-mins" type="number" min="0" max="59" step="1" value="30" inputmode="numeric" />
+              </div>
+              <div class="field">
+                <label for="c-watts">Potencia (W)</label>
+                <input id="c-watts" type="number" min="0" step="1" value="150" inputmode="decimal" />
+              </div>
+              <div class="field">
+                <label for="c-kwh">Electricidad / kWh</label>
+                <input id="c-kwh" type="number" min="0" step="0.01" value="0.95" inputmode="decimal" />
+              </div>
+              <div class="field">
+                <label for="c-machine">Desgaste máq. / h</label>
+                <input id="c-machine" type="number" min="0" step="0.01" value="2.50" inputmode="decimal" />
+              </div>
+              <div class="field">
+                <label for="c-fail">Fallos (%)</label>
+                <input id="c-fail" type="number" min="0" step="0.5" value="8" inputmode="decimal" />
+              </div>
+              <div class="field">
+                <label for="c-labor-min">Mano de obra (min)</label>
+                <input id="c-labor-min" type="number" min="0" step="1" value="10" inputmode="numeric" />
+              </div>
+              <div class="field">
+                <label for="c-labor-rate">Tarifa mano obra / h</label>
+                <input id="c-labor-rate" type="number" min="0" step="0.01" value="20" inputmode="decimal" />
+              </div>
+              <div class="field">
+                <label for="c-post">Posprocesado fijo</label>
+                <input id="c-post" type="number" min="0" step="0.01" value="0" inputmode="decimal" />
+              </div>
+            </div>
+          </div>
+
+          <div class="leaf-card">
+            <div class="section-head">
+              <h2 class="section-title"><span class="accent-bar accent-emerald"></span>Ganancia</h2>
+              <div class="segmented" role="group" aria-label="Modo de ganancia">
+                <button type="button" class="active" data-profit-mode="markup">Recargo %</button>
+                <button type="button" data-profit-mode="margin">Margen %</button>
+              </div>
+            </div>
+            <div class="field-grid">
+              <div class="field full">
+                <label for="c-profit-val" id="lbl-profit-input">Recargo sobre el costo (%)</label>
+                <input id="c-profit-val" type="number" min="0" step="0.5" value="100" inputmode="decimal" />
+                <div class="chips-row" id="profit-quick-chips"></div>
+                <div style="font-size:0.8rem; color:var(--ink-soft); margin-top:6px;" id="profit-equivalence"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- RESULTADOS EN TIEMPO REAL -->
+        <div class="sticky-result">
+          <div class="leaf-card">
+            <div class="price-hero">
+              <div class="price-hero-label">Precio sugerido por pieza</div>
+              <div class="price-hero-value" id="res-unit-price">BOB 0.00</div>
+              <div class="price-hero-meta">
+                <span>Total lote (<span id="res-pieces">1</span> pza):</span>
+                <strong id="res-total-price">BOB 0.00</strong>
+              </div>
+            </div>
+
+            <div class="field-grid" style="margin-bottom:10px;">
+              <div>
+                <div style="font-size:0.76rem; color:var(--ink-soft);">Costo real lote</div>
+                <strong id="res-total-cost" style="font-size:1.05rem;">BOB 0.00</strong>
+              </div>
+              <div>
+                <div style="font-size:0.76rem; color:var(--ink-soft);">Ganancia neta</div>
+                <strong id="res-profit" style="font-size:1.05rem; color:var(--emerald);">BOB 0.00</strong>
+              </div>
+            </div>
+
+            <div class="cost-lines" id="res-breakdown"></div>
+
+            <div class="btn-row">
+              <button type="button" class="btn btn-primary" id="btn-save-quote">Guardar modelo</button>
+              <button type="button" class="btn btn-ink" id="btn-export-pdf">Exportar Proforma PDF</button>
+              <button type="button" class="btn btn-outline" id="btn-share-wa">Enviar cotización por WhatsApp</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: MODELOS Y MODO VITRINA -->
+    <section class="tab-panel" id="tab-models">
+      <div class="toolbar">
+        <input type="search" id="models-search" class="search-input" placeholder="Buscar modelo o diseño…" />
+        <button type="button" class="btn btn-outline" id="toggle-showcase-btn">Activar Modo Vitrina (Cliente)</button>
+      </div>
+      <div id="showcase-notice" class="leaf-card" style="display:none; margin-bottom:14px; border-color:var(--emerald);">
+        <strong>Modo Vitrina para Clientes activo:</strong> se ocultan todos los costos, gramos y márgenes para que puedas mostrar tu iPhone, iPad o pantalla al cliente con tranquilidad.
+      </div>
+      <div class="cards-grid" id="models-grid"></div>
+    </section>
+
+    <!-- TAB 3: PEDIDOS Y STOCK -->
+    <section class="tab-panel" id="tab-workshop">
+      <div class="toolbar">
+        <div class="segmented" id="workshop-subtabs">
+          <button type="button" class="active" data-subtab="orders">Pedidos</button>
+          <button type="button" data-subtab="materials">Bobinas</button>
+          <button type="button" data-subtab="products">Productos</button>
+        </div>
+        <button type="button" class="btn btn-primary" id="btn-new-order">+ Nuevo pedido</button>
+      </div>
+
+      <div id="new-order-form-wrap" class="leaf-card" style="display:none; margin-bottom:14px;">
+        <div class="section-head">
+          <h3 class="section-title"><span class="accent-bar"></span>Registrar pedido rápido</h3>
+          <button type="button" class="icon-btn" id="close-order-form">✕</button>
+        </div>
+        <div class="field-grid">
+          <div class="field">
+            <label for="o-customer">Cliente</label>
+            <input id="o-customer" type="text" placeholder="Nombre del cliente" />
+          </div>
+          <div class="field">
+            <label for="o-contact">WhatsApp / Teléfono</label>
+            <input id="o-contact" type="tel" placeholder="Ej. +591 70000000" />
+          </div>
+          <div class="field full">
+            <label for="o-item">Encargo / Piezas solicitadas</label>
+            <input id="o-item" type="text" placeholder="Ej. 15 llaveros personalizados en PLA" />
+          </div>
+          <div class="field full">
+            <label for="o-notes">Notas o colores</label>
+            <input id="o-notes" type="text" placeholder="Entrega viernes, base negra con letras blancas" />
+          </div>
+        </div>
+        <div style="margin-top:12px; display:flex; justify-content:flex-end; gap:8px;">
+          <button type="button" class="btn btn-primary" id="save-order-btn">Guardar pedido</button>
+        </div>
+      </div>
+
+      <div class="list-stack" id="workshop-list"></div>
+    </section>
+
+    <!-- TAB 4: TALLER EN LA NUBE Y AJUSTES -->
+    <section class="tab-panel" id="tab-cloud">
+      <div class="leaf-card">
+        <div class="section-head">
+          <h2 class="section-title"><span class="accent-bar accent-emerald"></span>Taller en la Nube (iOS ↔ Android ↔ PC)</h2>
+        </div>
+        <p style="font-size:0.92rem; color:var(--ink-soft); margin-bottom:14px;">
+          Inicia sesión con la misma cuenta de Google que usas en Etolapp para Android y sincroniza en tiempo real tus modelos, pedidos, bobinas y stock.
+        </p>
+
+        <div id="cloud-signed-out">
+          <button type="button" class="btn btn-ink" id="btn-google-signin">Iniciar sesión con Google</button>
+        </div>
+
+        <div id="cloud-signed-in" style="display:none;">
+          <div class="row-item" style="margin-bottom:12px;">
+            <div>
+              <strong id="cloud-user-name">Usuario</strong>
+              <div style="font-size:0.84rem; color:var(--ink-soft);" id="cloud-user-email"></div>
+            </div>
+            <button type="button" class="btn btn-outline" id="btn-google-signout">Cerrar sesión</button>
+          </div>
+          <div id="cloud-workshops-area"></div>
+        </div>
+      </div>
+
+      <div class="leaf-card">
+        <div class="section-head">
+          <h2 class="section-title"><span class="accent-bar accent-amber"></span>Apariencia y Datos de Proforma</h2>
+        </div>
+        <div class="field-grid">
+          <div class="field full">
+            <label>Tema visual</label>
+            <div class="segmented" id="theme-switcher">
+              <button type="button" data-theme-opt="system" class="active">Sistema</button>
+              <button type="button" data-theme-opt="light">Claro (Feria)</button>
+              <button type="button" data-theme-opt="dark">Oscuro (Taller)</button>
+            </div>
+          </div>
+          <div class="field">
+            <label for="b-name">Nombre de tu taller (para PDFs)</label>
+            <input id="b-name" type="text" placeholder="Ej. Impresiones 3D Bolivia" />
+          </div>
+          <div class="field">
+            <label for="b-contact">Contacto / WhatsApp del taller</label>
+            <input id="b-contact" type="text" placeholder="Ej. +591 70000000 · @mitaller3d" />
+          </div>
+        </div>
+      </div>
+
+      <div class="leaf-card">
+        <div class="section-head">
+          <h2 class="section-title"><span class="accent-bar accent-petrol"></span>Respaldo Local y Privacidad</h2>
+        </div>
+        <div style="display:flex; gap:10px; flex-wrap:wrap;">
+          <button type="button" class="btn btn-outline" id="btn-export-json">Descargar respaldo JSON</button>
+          <a class="btn btn-outline" href="https://carnivalcamps.github.io/etolapp-privacy/">Política de privacidad</a>
+          <a class="btn btn-danger" href="../eliminar-cuenta.html">Eliminar cuenta en la nube</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- NAVEGACIÓN INFERIOR (ADAPTADA A SAFE AREA DE IPHONE) -->
+  <nav class="bottom-nav" aria-label="Navegación principal">
+    <div class="bottom-nav-inner">
+      <button type="button" class="nav-btn active" data-tab="tab-calc" data-title="Calcula tu impresión">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="3" width="16" height="18" rx="2"/><line x1="8" y1="7" x2="16" y2="7"/><line x1="8" y1="12" x2="10" y2="12"/><line x1="14" y1="12" x2="16" y2="12"/><line x1="8" y1="16" x2="10" y2="16"/><line x1="14" y1="16" x2="16" y2="16"/></svg>
+        <span>Calcular</span>
+      </button>
+      <button type="button" class="nav-btn" data-tab="tab-models" data-title="Modelos y Vitrina">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2L3 7l9 5 9-5-9-5z"/><path d="M3 17l9 5 9-5"/><path d="M3 12l9 5 9-5"/></svg>
+        <span>Modelos</span>
+      </button>
+      <button type="button" class="nav-btn" data-tab="tab-workshop" data-title="Pedidos e Inventario">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 12h6M9 16h4"/></svg>
+        <span>Taller</span>
+      </button>
+      <button type="button" class="nav-btn" data-tab="tab-cloud" data-title="Taller en la Nube">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17.5 19H9a7 7 0 116.71-9h1.79a4.5 4.5 0 110 9z"/></svg>
+        <span>Nube</span>
+      </button>
+    </div>
+  </nav>
+
+  <div class="toast" id="toast"></div>
+
+  <!-- HOJA IMPRIMIBLE PROFORMA PDF CONCEPTO 3B -->
+  <section id="print-proforma"></section>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

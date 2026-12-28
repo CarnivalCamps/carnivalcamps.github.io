@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Eliminación de Cuenta y Datos en la Nube — Etolapp · Carnival Camps</title>
+  <meta name="description" content="Instrucciones para eliminar tu cuenta y tus datos sincronizados en la nube de Etolapp (Carnival Camps)." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --paper: #F4F1EA;
+      --card: #FBFAF6;
+      --ink: #1B1B19;
+      --ink-soft: #57534A;
+      --border: #D6CFC1;
+      --oxide: #D94E1F;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --paper: #151412;
+        --card: #1F1E1B;
+        --ink: #F4F1EA;
+        --ink-soft: #B5AFA2;
+        --border: #33312C;
+      }
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background: var(--paper);
+      color: var(--ink);
+      line-height: 1.65;
+      padding: 40px 20px;
+    }
+    .wrap {
+      max-width: 720px;
+      margin: 0 auto;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 36px;
+    }
+    .back {
+      display: inline-block;
+      color: var(--ink-soft);
+      text-decoration: none;
+      font-size: 0.9rem;
+      margin-bottom: 20px;
+    }
+    .back:hover { color: var(--oxide); }
+    h1 {
+      font-family: 'Barlow Condensed', sans-serif;
+      font-size: 2.2rem;
+      text-transform: uppercase;
+      line-height: 1.1;
+      margin-bottom: 12px;
+    }
+    h2 {
+      font-family: 'Barlow Condensed', sans-serif;
+      font-size: 1.4rem;
+      text-transform: uppercase;
+      margin: 28px 0 10px;
+    }
+    p, li { color: var(--ink-soft); font-size: 0.97rem; }
+    ol, ul { padding-left: 22px; display: grid; gap: 8px; margin-top: 8px; }
+    strong { color: var(--ink); }
+    .btn {
+      display: inline-block;
+      margin-top: 16px;
+      background: var(--oxide);
+      color: #fff;
+      text-decoration: none;
+      font-weight: 600;
+      padding: 12px 20px;
+      border-radius: 10px;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <a class="back" href="/">← Volver a Carnival Camps</a>
+    <h1>Eliminación de Cuenta y Datos — Etolapp</h1>
+    <p>
+      <strong>Etolapp</strong> (desarrollada por <strong>Carnival Camps</strong>) funciona principalmente de forma local en tu dispositivo. Solo se almacenan datos en nuestros servidores en la nube (Firebase Auth y Cloud Firestore) si decides activar voluntariamente la función opcional <strong>Taller en la nube</strong> iniciando sesión con Google.
+    </p>
+
+    <h2>Opción 1: Eliminación inmediata desde la app (recomendada)</h2>
+    <ol>
+      <li>Abre <strong>Etolapp</strong> en tu teléfono Android.</li>
+      <li>Ve a la pestaña <strong>Más → Taller en la nube</strong>.</li>
+      <li>Desplázate hasta el final y pulsa <strong>«Eliminar mi cuenta y mis datos en la nube»</strong> y confirma la acción.</li>
+    </ol>
+    <p style="margin-top:10px;">
+      Esto borra de inmediato en la nube todos los talleres que hayas creado, tus registros sincronizados, tu membresía en talleres compartidos y tu usuario de autenticación en Etolapp.
+    </p>
+
+    <h2>Opción 2: Solicitud por correo web (si ya desinstalaste la app)</h2>
+    <p>
+      Si ya no tienes acceso a la aplicación, puedes solicitar el borrado total escribiendo desde el mismo correo de Google con el que iniciaste sesión en Etolapp:
+    </p>
+    <a class="btn" href="mailto:carnivalcamps@gmail.com?subject=Solicitud%20de%20eliminaci%C3%B3n%20de%20cuenta%20y%20datos%20-%20Etolapp&body=Hola%20Carnival%20Camps%2C%0A%0ASolicito%20la%20eliminaci%C3%B3n%20permanente%20de%20mi%20cuenta%20y%20datos%20sincronizados%20en%20la%20nube%20de%20Etolapp%20asociados%20a%20este%20correo%20electr%C3%B3nico.">
+      Solicitar eliminación a carnivalcamps@gmail.com
+    </a>
+
+    <h2>Qué datos se eliminan y cuáles conservas</h2>
+    <ul>
+      <li><strong>Se eliminan permanentemente de la nube (en un plazo máximo de 7 días si se solicita por correo, o al instante desde la app):</strong> tu registro de usuario (UID, nombre y correo en Firebase Auth), los talleres en la nube de los que seas dueño y todos sus documentos sincronizados en Firestore.</li>
+      <li><strong>Datos locales en tu teléfono:</strong> los datos guardados sin conexión dentro de tu propio teléfono no viajan a nuestros servidores y permanecen bajo tu control (puedes borrarlos en cualquier momento desinstalando la aplicación o borrando el almacenamiento de la app en Android).</li>
+    </ul>
+  </div>
+</body>
+</html>

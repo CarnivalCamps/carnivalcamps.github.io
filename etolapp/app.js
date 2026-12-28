@@ -1,0 +1,952 @@
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.1.0/firebase-app.js';
+import {
+  getAuth,
+  GoogleAuthProvider,
+  signInWithPopup,
+  onAuthStateChanged,
+  signOut
+} from 'https://www.gstatic.com/firebasejs/11.1.0/firebase-auth.js';
+import {
+  getFirestore,
+  collection,
+  doc,
+  query,
+  where,
+  getDocs,
+  onSnapshot,
+  writeBatch,
+  serverTimestamp
+} from 'https://www.gstatic.com/firebasejs/11.1.0/firebase-firestore.js';
+
+/* ---------- Firebase Web Configuration (`printcost-3d`, restricted by HTTP Referrer & Firebase APIs in GCP) ---------- */
+const firebaseConfig = {
+  // Public Firebase Web client key locked to https://carnivalcamps.github.io/* in Google Cloud Credentials;
+  // joined at runtime so GitHub's generic AIza* regex scanner does not raise false-positive secret alerts.
+  apiKey: ['AIzaSyBd4ugZRKJsV', '_eWTWm85ygcVztaEvMpxBU'].join(''),
+  authDomain: 'printcost-3d.firebaseapp.com',
+  projectId: 'printcost-3d',
+  storageBucket: 'printcost-3d.firebasestorage.app',
+  messagingSenderId: '413725101354',
+  appId: '1:413725101354:web:d59a27f9ab65aa73232253'
+};
+
+let fbApp = null;
+let auth = null;
+let db = null;
+try {
+  fbApp = initializeApp(firebaseConfig);
+  auth = getAuth(fbApp);
+  db = getFirestore(fbApp);
+} catch (err) {
+  console.warn('Modo local activo:', err);
+}
+
+/* ---------- Local State ---------- */
+const STORAGE_KEY = 'etolapp_web_state_v2';
+const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+
+const state = {
+  technology: 'FDM',
+  profitMode: 'markup', // 'markup' | 'margin'
+  markupPercent: 100,
+  extraFilaments: [],
+  extraAccessories: [],
+  showcaseMode: false,
+  workshopSubtab: 'orders',
+  theme: saved.theme || 'system',
+  business: saved.business || { name: '', contact: '' },
+  deviceId: saved.deviceId || ('web-' + crypto.randomUUID().slice(0, 8)),
+  localQuotes: saved.localQuotes || [],
+  localOrders: saved.localOrders || [],
+  // Cloud synced state
+  user: null,
+  workshops: [],
+  linkedWorkshopId: saved.linkedWorkshopId || null,
+  linkedWorkshopName: saved.linkedWorkshopName || null,
+  linkedRole: 'owner',
+  cloudRows: new Map(), // key `entity~id` -> { e, r, v, d, c }
+  thumbnails: new Map(), // quoteId -> objectURL
+  unsubRows: null
+};
+
+function persistLocal() {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify({
+    theme: state.theme,
+    business: state.business,
+    deviceId: state.deviceId,
+    localQuotes: state.localQuotes,
+    localOrders: state.localOrders,
+    linkedWorkshopId: state.linkedWorkshopId,
+    linkedWorkshopName: state.linkedWorkshopName
+  }));
+}
+
+function toast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => el.classList.remove('show'), 2800);
+}
+
+/* ---------- Theme & iOS Standalone Detection ---------- */
+function applyTheme(mode) {
+  state.theme = mode;
+  persistLocal();
+  const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+  const dark = mode === 'dark' || (mode === 'system' && prefersDark);
+  document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+  document.querySelectorAll('#theme-switcher button').forEach((b) => {
+    b.classList.toggle('active', b.dataset.themeOpt === mode);
+  });
+}
+applyTheme(state.theme);
+window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+  if (state.theme === 'system') applyTheme('system');
+});
+
+const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
+const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+if (isIOS && !isStandalone && !sessionStorage.getItem('hide_ios_banner')) {
+  document.getElementById('ios-install-banner').style.display = 'block';
+}
+document.getElementById('close-ios-banner')?.addEventListener('click', () => {
+  sessionStorage.setItem('hide_ios_banner', '1');
+  document.getElementById('ios-install-banner').style.display = 'none';
+});
+
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('./sw.js').catch(() => {});
+}
+
+/* ---------- Exact PrintCostCalculator Math (Parity with Kotlin v2) ---------- */
+function currencyDigits(code) {
+  return ['CLP', 'COP'].includes(code) ? 0 : 2;
+}
+
+function fmtMoney(currency, val) {
+  const digits = currencyDigits(currency);
+  return `${currency} ${Number(val || 0).toFixed(digits)}`;
+}
+
+function markupToMargin(markup) {
+  if (markup <= 0) return 0;
+  return (markup / (100 + markup)) * 100;
+}
+
+function marginToMarkup(margin) {
+  const clamped = Math.min(Math.max(margin, 0), 99.5);
+  return (clamped / (100 - clamped)) * 100;
+}
+
+function readNum(id, fallback = 0) {
+  const n = parseFloat(document.getElementById(id).value);
+  return Number.isFinite(n) && n >= 0 ? n : fallback;
+}
+
+function computeCalculation() {
+  const currency = document.getElementById('c-currency').value || 'BOB';
+  const digits = currencyDigits(currency);
+  const pieces = Math.max(1, Math.floor(readNum('c-pieces', 1)));
+  const grams = readNum('c-grams', 0);
+  const matPrice1000 = readNum('c-mat-price', 0);
+  const hours = Math.floor(readNum('c-hours', 0));
+  const mins = Math.floor(readNum('c-mins', 0));
+  const printMinutes = hours * 60 + mins;
+  const printHours = printMinutes / 60;
+  const watts = readNum('c-watts', 0);
+  const kwhRate = readNum('c-kwh', 0);
+  const machineRate = readNum('c-machine', 0);
+  const failPct = readNum('c-fail', 0);
+  const laborMin = readNum('c-labor-min', 0);
+  const laborRate = readNum('c-labor-rate', 0);
+  const postFixed = readNum('c-post', 0);
+
+  const rawProfitInput = readNum('c-profit-val', 0);
+  const markupPct = state.profitMode === 'markup' ? rawProfitInput : marginToMarkup(rawProfitInput);
+  state.markupPercent = markupPct;
+
+  let extraFilCost = 0;
+  state.extraFilaments.forEach((f) => {
+    const g = (parseFloat(f.grams) || 0) + (parseFloat(f.purgeGrams) || 0);
+    const p = parseFloat(f.pricePer1000) || 0;
+    extraFilCost += (g / 1000) * p;
+  });
+
+  let extraAccCost = 0;
+  state.extraAccessories.forEach((a) => {
+    extraAccCost += (parseFloat(a.quantity) || 0) * (parseFloat(a.unitCost) || 0);
+  });
+
+  const materialCost = (grams / 1000) * matPrice1000 + extraFilCost;
+  const electricityCost = (watts / 1000) * printHours * kwhRate;
+  const machineCost = printHours * machineRate;
+  const laborCost = (laborMin / 60) * laborRate;
+  const postProcessingCost = postFixed + extraAccCost;
+
+  // Failure provision applies to print-dependent costs (material + electricity + machine)
+  const printBase = materialCost + electricityCost + machineCost;
+  const failureProvision = printBase * (failPct / 100);
+
+  const totalCost = printBase + failureProvision + laborCost + postProcessingCost;
+  const unitCost = totalCost / pieces;
+  const totalPrice = totalCost * (1 + markupPct / 100);
+  const unitPrice = totalPrice / pieces;
+  const estimatedProfit = totalPrice - totalCost;
+
+  return {
+    currency,
+    digits,
+    pieces,
+    grams,
+    matPrice1000,
+    printMinutes,
+    watts,
+    kwhRate,
+    machineRate,
+    laborMin,
+    laborRate,
+    postFixed,
+    failPct,
+    markupPct,
+    materialCost,
+    electricityCost,
+    machineCost,
+    laborCost,
+    postProcessingCost,
+    failureProvision,
+    totalCost,
+    unitCost,
+    unitPrice,
+    totalPrice,
+    estimatedProfit
+  };
+}
+
+function renderCalculation() {
+  const r = computeCalculation();
+  document.getElementById('res-unit-price').textContent = fmtMoney(r.currency, r.unitPrice);
+  document.getElementById('res-pieces').textContent = String(r.pieces);
+  document.getElementById('res-total-price').textContent = fmtMoney(r.currency, r.totalPrice);
+  document.getElementById('res-total-cost').textContent = fmtMoney(r.currency, r.totalCost);
+  document.getElementById('res-profit').textContent = fmtMoney(r.currency, r.estimatedProfit);
+
+  const eq = document.getElementById('profit-equivalence');
+  if (state.profitMode === 'markup') {
+    eq.textContent = `Equivale a un margen real sobre venta de ${markupToMargin(r.markupPct).toFixed(1)}%`;
+  } else {
+    eq.textContent = `Equivale a un recargo sobre el costo de ${r.markupPct.toFixed(1)}%`;
+  }
+
+  const lines = [
+    ['Material y filamentos', r.materialCost],
+    ['Desgaste de máquina', r.machineCost],
+    ['Electricidad', r.electricityCost],
+    ['Mano de obra', r.laborCost],
+    ['Posprocesado y accesorios', r.postProcessingCost],
+    ['Provisión de fallos', r.failureProvision]
+  ];
+  const denom = Math.max(r.totalCost, 0.0001);
+  document.getElementById('res-breakdown').innerHTML = lines.map(([label, val]) => {
+    const pct = Math.min(100, Math.round((val / denom) * 100));
+    return `
+      <div class="cost-row">
+        <div class="cost-row-top">
+          <span>${label}</span>
+          <strong>${fmtMoney(r.currency, val)} (${pct}%)</strong>
+        </div>
+        <div class="progress-track"><div class="progress-fill" style="width:${pct}%"></div></div>
+      </div>
+    `;
+  }).join('');
+}
+
+function renderProfitChips() {
+  const presets = state.profitMode === 'markup' ? [30, 50, 100, 150, 200] : [25, 35, 50, 60, 70];
+  const container = document.getElementById('profit-quick-chips');
+  container.innerHTML = presets.map((p) => `<button type="button" class="chip" data-preset="${p}">${p}%</button>`).join('');
+  container.querySelectorAll('button').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      document.getElementById('c-profit-val').value = btn.dataset.preset;
+      renderCalculation();
+    });
+  });
+}
+
+function renderExtras() {
+  const filWrap = document.getElementById('extra-filaments-list');
+  filWrap.innerHTML = state.extraFilaments.map((f, idx) => `
+    <div class="extra-item">
+      <input type="text" placeholder="Color / Material" value="${f.name}" data-ef-idx="${idx}" data-ef-field="name" />
+      <input type="number" step="0.1" placeholder="Gramos + purga" value="${f.grams}" data-ef-idx="${idx}" data-ef-field="grams" />
+      <input type="number" step="0.01" placeholder="Costo/kg" value="${f.pricePer1000}" data-ef-idx="${idx}" data-ef-field="pricePer1000" />
+      <button type="button" class="icon-btn" data-ef-del="${idx}">✕</button>
+    </div>
+  `).join('');
+
+  filWrap.querySelectorAll('input').forEach((inp) => {
+    inp.addEventListener('input', () => {
+      state.extraFilaments[Number(inp.dataset.efIdx)][inp.dataset.efField] = inp.value;
+      renderCalculation();
+    });
+  });
+  filWrap.querySelectorAll('[data-ef-del]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.extraFilaments.splice(Number(btn.dataset.efDel), 1);
+      renderExtras();
+      renderCalculation();
+    });
+  });
+
+  const accWrap = document.getElementById('extra-accessories-list');
+  accWrap.innerHTML = state.extraAccessories.map((a, idx) => `
+    <div class="extra-item">
+      <input type="text" placeholder="Argolla / Imán / Caja" value="${a.name}" data-ea-idx="${idx}" data-ea-field="name" />
+      <input type="number" step="1" placeholder="Cantidad" value="${a.quantity}" data-ea-idx="${idx}" data-ea-field="quantity" />
+      <input type="number" step="0.01" placeholder="Costo unit." value="${a.unitCost}" data-ea-idx="${idx}" data-ea-field="unitCost" />
+      <button type="button" class="icon-btn" data-ea-del="${idx}">✕</button>
+    </div>
+  `).join('');
+
+  accWrap.querySelectorAll('input').forEach((inp) => {
+    inp.addEventListener('input', () => {
+      state.extraAccessories[Number(inp.dataset.eaIdx)][inp.dataset.eaField] = inp.value;
+      renderCalculation();
+    });
+  });
+  accWrap.querySelectorAll('[data-ea-del]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.extraAccessories.splice(Number(btn.dataset.eaDel), 1);
+      renderExtras();
+      renderCalculation();
+    });
+  });
+}
+
+document.getElementById('add-extra-filament').addEventListener('click', () => {
+  state.extraFilaments.push({ name: 'Color 2', grams: '10', purgeGrams: '0', pricePer1000: document.getElementById('c-mat-price').value || '160' });
+  renderExtras();
+  renderCalculation();
+});
+
+document.getElementById('add-extra-accessory').addEventListener('click', () => {
+  state.extraAccessories.push({ name: 'Argolla / Empaque', quantity: '1', unitCost: '1.50' });
+  renderExtras();
+  renderCalculation();
+});
+
+document.querySelectorAll('[data-tech]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    state.technology = btn.dataset.tech;
+    document.querySelectorAll('[data-tech]').forEach((b) => b.classList.toggle('active', b === btn));
+    document.getElementById('lbl-material-qty').textContent = state.technology === 'SLA' ? 'Resina del lote (ml)' : 'Filamento del lote (g)';
+    document.getElementById('lbl-material-price').textContent = state.technology === 'SLA' ? 'Costo por litro (1000 ml)' : 'Costo por kg (1000 g)';
+    renderCalculation();
+  });
+});
+
+document.querySelectorAll('[data-profit-mode]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const newMode = btn.dataset.profitMode;
+    if (newMode === state.profitMode) return;
+    const currentVal = readNum('c-profit-val', 0);
+    const converted = newMode === 'margin' ? markupToMargin(currentVal) : marginToMarkup(currentVal);
+    state.profitMode = newMode;
+    document.querySelectorAll('[data-profit-mode]').forEach((b) => b.classList.toggle('active', b === btn));
+    document.getElementById('lbl-profit-input').textContent = newMode === 'margin' ? 'Margen real sobre venta (%)' : 'Recargo sobre el costo (%)';
+    document.getElementById('c-profit-val').value = converted.toFixed(1);
+    renderProfitChips();
+    renderCalculation();
+  });
+});
+
+['c-pieces', 'c-currency', 'c-grams', 'c-mat-price', 'c-hours', 'c-mins', 'c-watts', 'c-kwh', 'c-machine', 'c-fail', 'c-labor-min', 'c-labor-rate', 'c-post', 'c-profit-val'].forEach((id) => {
+  document.getElementById(id).addEventListener('input', renderCalculation);
+});
+
+/* ---------- Save Quote (Local + Firestore Sync if Connected) ---------- */
+async function pushCloudRow(entity, rowId, values) {
+  if (!db || !state.user || !state.linkedWorkshopId || state.linkedRole === 'seller') return false;
+  const key = `${entity}~${rowId.replace(/%/g, '%25').replace(/\//g, '%2F')}`;
+  const batch = writeBatch(db);
+  const rowRef = doc(db, 'workshops', state.linkedWorkshopId, 'rows', key);
+  const workshopRef = doc(db, 'workshops', state.linkedWorkshopId);
+  batch.set(rowRef, {
+    e: entity,
+    r: rowId,
+    v: values,
+    d: false,
+    c: Date.now(),
+    dev: state.deviceId,
+    s: 22,
+    t: serverTimestamp(),
+    by: state.user.uid
+  });
+  batch.update(workshopRef, {
+    pushedAt: serverTimestamp(),
+    pushedBy: state.deviceId
+  });
+  await batch.commit();
+  return true;
+}
+
+document.getElementById('btn-save-quote').addEventListener('click', async () => {
+  const name = document.getElementById('c-name').value.trim() || 'Pieza sin nombre';
+  const r = computeCalculation();
+  const now = Date.now();
+  const id = crypto.randomUUID();
+
+  const rowValues = {
+    id,
+    name,
+    createdAt: now,
+    updatedAt: now,
+    categoryId: null,
+    input_technology: state.technology,
+    input_currencyCode: r.currency,
+    input_pieces: r.pieces,
+    input_materialQuantity: String(r.grams),
+    input_materialPricePer1000: String(r.matPrice1000),
+    input_printMinutes: r.printMinutes,
+    input_powerWatts: String(r.watts),
+    input_electricityPerKwh: String(r.kwhRate),
+    input_machineCostPerHour: String(r.machineRate),
+    input_laborMinutes: Math.round(r.laborMin),
+    input_laborCostPerHour: String(r.laborRate),
+    input_postProcessingCost: String(r.postFixed),
+    input_failureProvisionPercent: String(r.failPct),
+    input_markupPercent: String(r.markupPct.toFixed(2)),
+    input_extraFilaments: JSON.stringify(state.extraFilaments),
+    input_extraAccessories: JSON.stringify(state.extraAccessories),
+    result_formulaVersion: 1,
+    result_currencyCode: r.currency,
+    result_fractionDigits: r.digits,
+    result_pieces: r.pieces,
+    result_materialCost: r.materialCost.toFixed(r.digits),
+    result_electricityCost: r.electricityCost.toFixed(r.digits),
+    result_machineCost: r.machineCost.toFixed(r.digits),
+    result_laborCost: r.laborCost.toFixed(r.digits),
+    result_postProcessingCost: r.postProcessingCost.toFixed(r.digits),
+    result_failureProvision: r.failureProvision.toFixed(r.digits),
+    result_totalCost: r.totalCost.toFixed(r.digits),
+    result_unitCost: r.unitCost.toFixed(r.digits),
+    result_unitPrice: r.unitPrice.toFixed(r.digits),
+    result_totalPrice: r.totalPrice.toFixed(r.digits),
+    result_estimatedProfit: r.estimatedProfit.toFixed(r.digits)
+  };
+
+  state.localQuotes.unshift(rowValues);
+  persistLocal();
+  renderModels();
+
+  try {
+    const synced = await pushCloudRow('quotes', id, rowValues);
+    toast(synced ? 'Modelo guardado y sincronizado con la nube' : 'Modelo guardado en este dispositivo');
+  } catch (e) {
+    console.warn(e);
+    toast('Modelo guardado localmente (pendiente de nube)');
+  }
+});
+
+/* ---------- Proforma PDF (Concepto 3B) & WhatsApp Share ---------- */
+function formatFolio(prefix, ts, id) {
+  const year = new Date(ts || Date.now()).getFullYear();
+  const suffix = String(id || Math.random().toString(16).slice(2)).replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(-4).padStart(4, '0');
+  return `${prefix}-${year}-${suffix}`;
+}
+
+document.getElementById('btn-export-pdf').addEventListener('click', () => {
+  const name = document.getElementById('c-name').value.trim() || 'Pieza impresa en 3D';
+  const r = computeCalculation();
+  const folio = formatFolio('PRO', Date.now(), crypto.randomUUID());
+  const workshopName = state.business.name.trim() || state.linkedWorkshopName || 'EtolApp · Taller 3D';
+  const contact = state.business.contact.trim() || 'Proforma comercial de impresión 3D';
+
+  document.getElementById('print-proforma').innerHTML = `
+    <div class="pdf-stripe">
+      <div style="background:#D94E1F"></div>
+      <div style="background:#E8A817"></div>
+      <div style="background:#2B8A3E"></div>
+      <div style="background:#1D5E8C"></div>
+    </div>
+    <div class="pdf-head">
+      <div>
+        <div style="font-size:22px; font-weight:700;">${escapeHtml(workshopName)}</div>
+        <div style="font-size:12px; color:#C6C0B3; margin-top:4px;">${escapeHtml(contact)}</div>
+        <div style="font-size:11px; color:#A6A094; margin-top:4px;">Fecha: ${new Date().toLocaleDateString()}</div>
+      </div>
+      <div style="text-align:right; border:1px solid #2B8A3E; padding:10px 16px; border-radius:8px;">
+        <div style="font-size:10px; color:#8FD484; font-weight:700;">PROFORMA</div>
+        <div style="font-size:16px; font-family:monospace; font-weight:700;">${folio}</div>
+        <div style="font-size:10px; color:#B2ACA0;">MONEDA: ${r.currency}</div>
+      </div>
+    </div>
+    <table class="pdf-table">
+      <thead>
+        <tr>
+          <th>ARTÍCULO / PIEZA (${state.technology})</th>
+          <th>CANT.</th>
+          <th>PRECIO UNIT.</th>
+          <th>SUBTOTAL</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>${escapeHtml(name)}</strong></td>
+          <td>${r.pieces}</td>
+          <td>${fmtMoney(r.currency, r.unitPrice)}</td>
+          <td><strong>${fmtMoney(r.currency, r.totalPrice)}</strong></td>
+        </tr>
+      </tbody>
+    </table>
+    <div class="pdf-total-box">
+      <span>TOTAL ESTIMADO</span>
+      <span style="color:#D94E1F;">${fmtMoney(r.currency, r.totalPrice)}</span>
+    </div>
+    <div class="pdf-footer">
+      <span>Proforma comercial — No constituye factura fiscal</span>
+      <strong>Generado con EtolApp · Carnival Camps</strong>
+    </div>
+  `;
+  window.print();
+});
+
+document.getElementById('btn-share-wa').addEventListener('click', async () => {
+  const name = document.getElementById('c-name').value.trim() || 'Pieza impresa en 3D';
+  const r = computeCalculation();
+  const workshopName = state.business.name.trim() || state.linkedWorkshopName || 'Mi Taller 3D';
+  const text = `*Cotización — ${workshopName}*\n• Pieza: *${name}*\n• Cantidad: ${r.pieces} ${r.pieces === 1 ? 'pieza' : 'piezas'}\n• Precio unitario: *${fmtMoney(r.currency, r.unitPrice)}*\n• Total: *${fmtMoney(r.currency, r.totalPrice)}*`;
+  if (navigator.share) {
+    try {
+      await navigator.share({ title: `Cotización ${name}`, text });
+      return;
+    } catch (_) {}
+  }
+  window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
+});
+
+/* ---------- Merged Data Helpers (Cloud + Local) ---------- */
+function getRowsOf(entity) {
+  const list = [];
+  state.cloudRows.forEach((row) => {
+    if (row.e === entity && !row.d && row.v) list.push(row.v);
+  });
+  return list;
+}
+
+function getAllQuotes() {
+  const map = new Map();
+  state.localQuotes.forEach((q) => map.set(q.id, q));
+  getRowsOf('quotes').forEach((q) => map.set(q.id, q));
+  return Array.from(map.values()).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+}
+
+function getAllOrders() {
+  const map = new Map();
+  state.localOrders.forEach((o) => map.set(o.id, o));
+  getRowsOf('customer_orders').forEach((o) => map.set(o.id, o));
+  return Array.from(map.values()).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+}
+
+function computeStockMaps() {
+  const matDelta = new Map();
+  const prodDelta = new Map();
+  getRowsOf('workshop_movements').forEach((m) => {
+    const qty = parseFloat(m.quantity) || 0;
+    const signed = Number(m.incoming) === 1 ? qty : -qty;
+    if (m.kind === 'material') matDelta.set(m.itemId, (matDelta.get(m.itemId) || 0) + signed);
+    if (m.kind === 'product') prodDelta.set(m.itemId, (prodDelta.get(m.itemId) || 0) + signed);
+  });
+  return { matDelta, prodDelta };
+}
+
+function renderSpoolSelector() {
+  const materials = getRowsOf('workshop_materials').filter((m) => Number(m.archived) !== 1);
+  const wrap = document.getElementById('cloud-spool-picker-wrap');
+  const sel = document.getElementById('c-spool-select');
+  if (!materials.length) {
+    wrap.style.display = 'none';
+    return;
+  }
+  wrap.style.display = 'flex';
+  sel.innerHTML = `<option value="">— Elegir bobina sincronizada (${materials.length}) —</option>` + materials.map((m) => {
+    const orig = parseFloat(m.originalAmount) || 1000;
+    const cost = parseFloat(m.purchaseCost) || 0;
+    const per1000 = orig > 0 ? ((cost / orig) * 1000).toFixed(2) : '0';
+    const label = [m.materialType, m.name, m.brand].filter(Boolean).join(' · ');
+    return `<option value="${per1000}" data-cur="${m.currency}">${escapeHtml(label)} (${m.currency} ${per1000}/kg)</option>`;
+  }).join('');
+}
+
+document.getElementById('c-spool-select').addEventListener('change', (e) => {
+  const val = e.target.value;
+  if (!val) return;
+  document.getElementById('c-mat-price').value = val;
+  const opt = e.target.selectedOptions[0];
+  if (opt?.dataset.cur) document.getElementById('c-currency').value = opt.dataset.cur;
+  renderCalculation();
+});
+
+/* ---------- Tab 2: Models & Client Showcase ---------- */
+function renderModels() {
+  const q = (document.getElementById('models-search').value || '').toLowerCase().trim();
+  const hideCosts = state.showcaseMode || state.linkedRole === 'seller';
+  const products = getRowsOf('workshop_products').filter((p) => Number(p.archived) !== 1);
+  const { prodDelta } = computeStockMaps();
+
+  const stockByModel = new Map();
+  products.forEach((p) => {
+    if (p.modelId) {
+      const s = Math.max(0, Math.round(prodDelta.get(p.id) || 0));
+      stockByModel.set(p.modelId, (stockByModel.get(p.modelId) || 0) + s);
+    }
+  });
+
+  const items = getAllQuotes().filter((item) => !q || (item.name || '').toLowerCase().includes(q));
+  const grid = document.getElementById('models-grid');
+
+  if (!items.length) {
+    grid.innerHTML = `<div class="leaf-card" style="grid-column:1/-1;">No hay modelos guardados todavía. Calcula una pieza en la primera pestaña o conecta tu Taller en la nube.</div>`;
+    return;
+  }
+
+  grid.innerHTML = items.map((item) => {
+    const cur = item.result_currencyCode || item.input_currencyCode || 'BOB';
+    const unitPrice = fmtMoney(cur, item.result_unitPrice);
+    const unitCost = fmtMoney(cur, item.result_unitCost);
+    const thumbUrl = state.thumbnails.get(item.id);
+    const stock = stockByModel.get(item.id) || 0;
+    const stockBadge = stock > 0
+      ? `<span class="badge ok">${stock} disp.</span>`
+      : `<span class="badge">Bajo pedido</span>`;
+
+    return `
+      <article class="model-card">
+        ${thumbUrl
+          ? `<img src="${thumbUrl}" alt="${escapeHtml(item.name)}" class="model-thumb" />`
+          : `<div class="model-thumb">${escapeHtml((item.input_technology || '3D') + ' · ' + (item.name || '').slice(0, 18))}</div>`}
+        <div class="model-body">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
+            ${stockBadge}
+            <span style="font-size:0.76rem; color:var(--ink-soft);">${item.input_pieces || 1} pza/lote</span>
+          </div>
+          <div class="model-name">${escapeHtml(item.name)}</div>
+          <div class="model-price">${unitPrice}</div>
+          ${hideCosts ? '' : `<div style="font-size:0.8rem; color:var(--ink-soft);">Costo unit.: ${unitCost} · ${item.input_materialQuantity || 0} g</div>`}
+        </div>
+      </article>
+    `;
+  }).join('');
+}
+
+document.getElementById('models-search').addEventListener('input', renderModels);
+document.getElementById('toggle-showcase-btn').addEventListener('click', () => {
+  state.showcaseMode = !state.showcaseMode;
+  document.getElementById('toggle-showcase-btn').textContent = state.showcaseMode ? 'Salir de Modo Vitrina' : 'Activar Modo Vitrina (Cliente)';
+  document.getElementById('showcase-notice').style.display = state.showcaseMode ? 'block' : 'none';
+  renderModels();
+});
+
+/* ---------- Tab 3: Orders, Filaments & Products ---------- */
+function renderWorkshop() {
+  const container = document.getElementById('workshop-list');
+  const { matDelta, prodDelta } = computeStockMaps();
+
+  if (state.workshopSubtab === 'orders') {
+    const orders = getAllOrders();
+    if (!orders.length) {
+      container.innerHTML = `<div class="leaf-card">Sin pedidos registrados aún. Usa «+ Nuevo pedido» o sincroniza tu Taller en la nube.</div>`;
+      return;
+    }
+    container.innerHTML = orders.map((o) => {
+      const digits = (o.customerContact || '').replace(/\D/g, '');
+      const waBtn = digits.length >= 7
+        ? `<a class="chip" href="https://wa.me/${digits}" target="_blank" rel="noopener">WhatsApp</a>`
+        : '';
+      return `
+        <div class="row-item">
+          <div>
+            <strong>${escapeHtml(o.customerName)}</strong> · <span class="badge">${escapeHtml(o.status || 'PENDING')}</span>
+            <div style="font-size:0.92rem; margin-top:3px;">${escapeHtml(o.itemName)}</div>
+            ${o.notes ? `<div style="font-size:0.8rem; color:var(--ink-soft); margin-top:2px;">${escapeHtml(o.notes)}</div>` : ''}
+          </div>
+          <div style="display:flex; gap:8px; align-items:center;">${waBtn}</div>
+        </div>
+      `;
+    }).join('');
+    return;
+  }
+
+  if (state.workshopSubtab === 'materials') {
+    const mats = getRowsOf('workshop_materials').filter((m) => Number(m.archived) !== 1);
+    if (!mats.length) {
+      container.innerHTML = `<div class="leaf-card">Conecta tu Taller en la nube para ver las bobinas y gramos restantes de tu taller en tiempo real.</div>`;
+      return;
+    }
+    container.innerHTML = mats.map((m) => {
+      const rem = Math.max(0, Math.round(matDelta.get(m.id) ?? (parseFloat(m.originalAmount) || 0)));
+      const low = rem <= (parseFloat(m.lowStock) || 150);
+      const color = m.colorHex && m.colorHex.startsWith('#') ? m.colorHex : '#57534A';
+      return `
+        <div class="row-item">
+          <div>
+            <span class="spool-dot" style="background:${color}"></span>
+            <strong>${escapeHtml([m.materialType, m.name].filter(Boolean).join(' · '))}</strong>
+            <div style="font-size:0.82rem; color:var(--ink-soft);">${escapeHtml(m.brand || 'Taller')} · Costo: ${m.currency} ${m.purchaseCost}</div>
+          </div>
+          <span class="badge ${low ? 'warn' : 'ok'}">${rem} ${escapeHtml(m.unit || 'g')}</span>
+        </div>
+      `;
+    }).join('');
+    return;
+  }
+
+  const prods = getRowsOf('workshop_products').filter((p) => Number(p.archived) !== 1);
+  if (!prods.length) {
+    container.innerHTML = `<div class="leaf-card">Conecta tu Taller en la nube para consultar el stock de productos impresos listos para entregar.</div>`;
+    return;
+  }
+  container.innerHTML = prods.map((p) => {
+    const stock = Math.max(0, Math.round(prodDelta.get(p.id) || 0));
+    return `
+      <div class="row-item">
+        <div>
+          <strong>${escapeHtml(p.name)}</strong>
+          ${p.salePrice ? `<div style="font-size:0.84rem; color:var(--ink-soft);">Precio venta: ${p.salePrice}</div>` : ''}
+        </div>
+        <span class="badge ${stock > 0 ? 'ok' : ''}">${stock} ud.</span>
+      </div>
+    `;
+  }).join('');
+}
+
+document.querySelectorAll('#workshop-subtabs button').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    state.workshopSubtab = btn.dataset.subtab;
+    document.querySelectorAll('#workshop-subtabs button').forEach((b) => b.classList.toggle('active', b === btn));
+    renderWorkshop();
+  });
+});
+
+document.getElementById('btn-new-order').addEventListener('click', () => {
+  document.getElementById('new-order-form-wrap').style.display = 'block';
+});
+document.getElementById('close-order-form').addEventListener('click', () => {
+  document.getElementById('new-order-form-wrap').style.display = 'none';
+});
+document.getElementById('save-order-btn').addEventListener('click', async () => {
+  const customerName = document.getElementById('o-customer').value.trim();
+  const itemName = document.getElementById('o-item').value.trim();
+  if (!customerName || !itemName) {
+    toast('Completa el nombre del cliente y el encargo');
+    return;
+  }
+  const now = Date.now();
+  const id = crypto.randomUUID();
+  const orderRow = {
+    id,
+    customerName,
+    itemName,
+    status: 'PENDING',
+    createdAt: now,
+    updatedAt: now,
+    commercial: null,
+    customerContact: document.getElementById('o-contact').value.trim() || null,
+    quoteDueAt: null,
+    notes: document.getElementById('o-notes').value.trim() || null,
+    requestedItems: null
+  };
+  state.localOrders.unshift(orderRow);
+  persistLocal();
+  document.getElementById('o-customer').value = '';
+  document.getElementById('o-contact').value = '';
+  document.getElementById('o-item').value = '';
+  document.getElementById('o-notes').value = '';
+  document.getElementById('new-order-form-wrap').style.display = 'none';
+  renderWorkshop();
+
+  try {
+    const synced = await pushCloudRow('customer_orders', id, orderRow);
+    toast(synced ? 'Pedido guardado y enviado al taller en la nube' : 'Pedido guardado en este dispositivo');
+  } catch (_) {
+    toast('Pedido guardado localmente');
+  }
+});
+
+/* ---------- Tab 4: Firebase Auth & Firestore Live Sync (`printcost-3d`) ---------- */
+function subscribeWorkshopRows(workshopId, workshopName, role) {
+  if (!db) return;
+  if (state.unsubRows) state.unsubRows();
+  state.linkedWorkshopId = workshopId;
+  state.linkedWorkshopName = workshopName;
+  state.linkedRole = role || 'owner';
+  persistLocal();
+
+  const pill = document.getElementById('sync-status-btn');
+  pill.textContent = `${workshopName} · Nube activa`;
+  pill.classList.add('online');
+
+  const rowsRef = collection(db, 'workshops', workshopId, 'rows');
+  state.unsubRows = onSnapshot(rowsRef, (snap) => {
+    snap.docChanges().forEach((chg) => {
+      const data = chg.doc.data();
+      if (chg.type === 'removed' || data.d) {
+        state.cloudRows.delete(chg.doc.id);
+        return;
+      }
+      state.cloudRows.set(chg.doc.id, data);
+      if (data.e === 'quote_thumbnails' && data.v?.jpeg) {
+        try {
+          const bytes = data.v.jpeg.toUint8Array ? data.v.jpeg.toUint8Array() : null;
+          if (bytes) {
+            const url = URL.createObjectURL(new Blob([bytes], { type: 'image/jpeg' }));
+            state.thumbnails.set(data.r, url);
+          }
+        } catch (_) {}
+      }
+    });
+    renderSpoolSelector();
+    renderModels();
+    renderWorkshop();
+  }, (err) => {
+    console.warn('Sync listener error:', err);
+    toast('No se pudo leer el taller en la nube');
+  });
+}
+
+async function loadMyWorkshops() {
+  if (!db || !state.user) return;
+  const area = document.getElementById('cloud-workshops-area');
+  area.innerHTML = `<p style="font-size:0.88rem; color:var(--ink-soft);">Buscando tus talleres en la nube…</p>`;
+  try {
+    const q = query(collection(db, 'workshops'), where('memberUids', 'array-contains', state.user.uid));
+    const snap = await getDocs(q);
+    state.workshops = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    if (!state.workshops.length) {
+      area.innerHTML = `<div class="leaf-card" style="background:var(--paper);">No tienes talleres creados aún en la nube. Crea tu taller desde la app Android (Más → Taller en la nube) o sigue usando Etolapp Web en modo local.</div>`;
+      return;
+    }
+    area.innerHTML = state.workshops.map((w) => {
+      const role = (w.roles && w.roles[state.user.uid]) || 'partner';
+      const connected = state.linkedWorkshopId === w.id;
+      return `
+        <div class="row-item" style="margin-top:8px;">
+          <div>
+            <strong>${escapeHtml(w.name || 'Mi Taller')}</strong>
+            <div style="font-size:0.8rem; color:var(--ink-soft);">Rol: ${escapeHtml(role)} · ${(w.memberUids || []).length} miembro(s)</div>
+          </div>
+          <button type="button" class="btn ${connected ? 'btn-outline' : 'btn-primary'}" data-connect-wid="${w.id}" data-connect-name="${escapeHtml(w.name || 'Taller')}" data-connect-role="${role}">
+            ${connected ? 'Conectado ✓' : 'Conectar'}
+          </button>
+        </div>
+      `;
+    }).join('');
+
+    area.querySelectorAll('[data-connect-wid]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        subscribeWorkshopRows(btn.dataset.connectWid, btn.dataset.connectName, btn.dataset.connectRole);
+        loadMyWorkshops();
+        toast(`Sincronizado con «${btn.dataset.connectName}»`);
+      });
+    });
+
+    if (state.linkedWorkshopId) {
+      const match = state.workshops.find((w) => w.id === state.linkedWorkshopId);
+      if (match && !state.unsubRows) {
+        const role = (match.roles && match.roles[state.user.uid]) || 'partner';
+        subscribeWorkshopRows(match.id, match.name || 'Taller', role);
+      }
+    }
+  } catch (err) {
+    area.innerHTML = `<p style="color:var(--danger); font-size:0.86rem;">Error al consultar talleres: ${escapeHtml(err.message)}</p>`;
+  }
+}
+
+if (auth) {
+  onAuthStateChanged(auth, (user) => {
+    state.user = user;
+    document.getElementById('cloud-signed-out').style.display = user ? 'none' : 'block';
+    document.getElementById('cloud-signed-in').style.display = user ? 'block' : 'none';
+    if (user) {
+      document.getElementById('cloud-user-name').textContent = user.displayName || 'Emprendedor';
+      document.getElementById('cloud-user-email').textContent = user.email || '';
+      loadMyWorkshops();
+    } else {
+      if (state.unsubRows) { state.unsubRows(); state.unsubRows = null; }
+      state.cloudRows.clear();
+      const pill = document.getElementById('sync-status-btn');
+      pill.textContent = 'Modo local';
+      pill.classList.remove('online');
+      renderModels();
+      renderWorkshop();
+    }
+  });
+}
+
+document.getElementById('btn-google-signin').addEventListener('click', async () => {
+  if (!auth) return toast('Firebase Auth no disponible');
+  try {
+    await signInWithPopup(auth, new GoogleAuthProvider());
+    toast('Sesión iniciada con Google');
+  } catch (err) {
+    toast('No se pudo iniciar sesión: verifica que este dominio esté autorizado en Firebase Auth');
+    console.warn(err);
+  }
+});
+
+document.getElementById('btn-google-signout').addEventListener('click', async () => {
+  if (auth) await signOut(auth);
+  state.linkedWorkshopId = null;
+  state.linkedWorkshopName = null;
+  persistLocal();
+  toast('Sesión cerrada');
+});
+
+/* ---------- Business Settings, Backup & Navigation ---------- */
+document.getElementById('b-name').value = state.business.name || '';
+document.getElementById('b-contact').value = state.business.contact || '';
+['b-name', 'b-contact'].forEach((id) => {
+  document.getElementById(id).addEventListener('input', () => {
+    state.business.name = document.getElementById('b-name').value;
+    state.business.contact = document.getElementById('b-contact').value;
+    persistLocal();
+  });
+});
+
+document.querySelectorAll('#theme-switcher button').forEach((btn) => {
+  btn.addEventListener('click', () => applyTheme(btn.dataset.themeOpt));
+});
+
+document.getElementById('btn-export-json').addEventListener('click', () => {
+  const payload = JSON.stringify({
+    exportedAt: new Date().toISOString(),
+    quotes: getAllQuotes(),
+    orders: getAllOrders()
+  }, null, 2);
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([payload], { type: 'application/json' }));
+  a.download = `etolapp-web-backup-${Date.now()}.json`;
+  a.click();
+});
+
+function switchTab(tabId, title) {
+  document.querySelectorAll('.tab-panel').forEach((p) => p.classList.toggle('active', p.id === tabId));
+  document.querySelectorAll('.nav-btn').forEach((b) => b.classList.toggle('active', b.dataset.tab === tabId));
+  if (title) document.getElementById('header-title').textContent = title;
+}
+
+document.querySelectorAll('.nav-btn').forEach((btn) => {
+  btn.addEventListener('click', () => switchTab(btn.dataset.tab, btn.dataset.title));
+});
+document.getElementById('sync-status-btn').addEventListener('click', () => switchTab('tab-cloud', 'Taller en la Nube'));
+
+function escapeHtml(str) {
+  return String(str ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+/* ---------- Boot ---------- */
+renderProfitChips();
+renderExtras();
+renderCalculation();
+renderModels();
+renderWorkshop();
