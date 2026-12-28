@@ -20,6 +20,29 @@
 <body>
   <div class="top-accent-bar"><span></span><span></span><span></span><span></span></div>
 
+  <!-- CANDADO ANTI-EVASIÓN ANDROID: En celulares/tablets Android dirige exclusivamente a la app nativa de Google Play -->
+  <section id="android-native-gate" style="display:none; max-width:520px; margin:48px auto; padding:0 20px;">
+    <div class="leaf-card" style="text-align:center; padding:32px 24px;">
+      <img src="./icon-192.png" alt="Etolapp" style="width:84px; height:84px; border-radius:20px; margin-bottom:16px; box-shadow:0 8px 24px rgba(0,0,0,0.18);" />
+      <div style="font-size:0.78rem; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; color:var(--oxide); margin-bottom:6px;">
+        Dispositivo Android detectado
+      </div>
+      <h1 style="font-family:'Barlow Condensed',sans-serif; font-size:2.1rem; text-transform:uppercase; line-height:1.08; margin-bottom:12px;">
+        Usa la App Nativa de Etolapp en Android
+      </h1>
+      <p style="font-size:0.96rem; color:var(--ink-soft); line-height:1.55; margin-bottom:20px;">
+        Esta versión web complementaria es exclusiva para usuarios de <strong>iPhone (iOS) y escritorio</strong>. En Android tienes nuestra app nativa gratuita con <strong>Punto de Venta de Feria, Producción por bandejas, Impresoras, Pesaje con tara, Importador Excel y Respaldos ZIP con fotos</strong>.
+      </p>
+      <a class="btn btn-primary" style="width:100%; padding:14px 20px; font-size:1rem;" href="https://play.google.com/store/apps/details?id=com.etolapp.app">
+        Abrir / Descargar gratis en Google Play
+      </a>
+      <a href="../" style="display:inline-block; margin-top:16px; font-size:0.86rem; color:var(--ink-soft);">
+        ← Volver a Carnival Camps
+      </a>
+    </div>
+  </section>
+
+  <div id="web-app-shell">
   <header class="board-header">
     <div class="board-header-inner">
       <div class="brand-row">
@@ -220,6 +243,10 @@
       <div id="showcase-notice" class="leaf-card" style="display:none; margin-bottom:14px; border-color:var(--emerald);">
         <strong>Modo Vitrina para Clientes activo:</strong> se ocultan todos los costos, gramos y márgenes para que puedas mostrar tu iPhone, iPad o pantalla al cliente con tranquilidad.
       </div>
+      <div id="free-limit-banner" class="leaf-card" style="margin-bottom:14px; padding:12px 16px; display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap;">
+        <span style="font-size:0.86rem; color:var(--ink-soft);" id="free-limit-text">Modo gratuito Web (iOS/PC): hasta 3 modelos y 2 pedidos locales. Conecta tu Taller Pro en la nube para uso ilimitado.</span>
+        <button type="button" class="chip" id="go-pro-from-models">Ver EtolApp Pro</button>
+      </div>
       <div class="cards-grid" id="models-grid"></div>
     </section>
 
@@ -291,6 +318,35 @@
         </div>
       </div>
 
+      <div class="leaf-card" style="border-color:var(--oxide);">
+        <div class="section-head">
+          <h2 class="section-title"><span class="accent-bar"></span>EtolApp Pro · Taller Multi-Dispositivo</h2>
+          <span class="badge warn">PRO</span>
+        </div>
+        <p style="font-size:0.9rem; color:var(--ink-soft); margin-bottom:12px;">
+          Sincroniza modelos, pedidos, bobinas y ventas sin límites entre tu <strong>celular Android, iPhone, iPad y PC</strong>, elimina todos los anuncios y exporta <strong>Proformas PDF marca blanca</strong> con el nombre de tu taller.
+        </p>
+        <div class="field-grid" style="margin-bottom:10px;">
+          <div class="row-item">
+            <div>
+              <strong>Plan Mensual</strong>
+              <div style="font-size:0.8rem; color:var(--ink-soft);">Menos que 150 g de filamento</div>
+            </div>
+            <strong style="font-size:1.15rem; color:var(--oxide);">USD 2.99 / mes</strong>
+          </div>
+          <div class="row-item" style="border-color:var(--emerald);">
+            <div>
+              <strong>Plan Anual (Ahorra 44%)</strong>
+              <div style="font-size:0.8rem; color:var(--emerald);">7 días de prueba gratis</div>
+            </div>
+            <strong style="font-size:1.15rem; color:var(--emerald);">USD 19.99 / año</strong>
+          </div>
+        </div>
+        <p style="font-size:0.8rem; color:var(--ink-soft);">
+          Activa tu suscripción desde la app Etolapp en Google Play o solicita activación Pro para iOS/Web escribiendo a <a href="mailto:carnivalcamps@gmail.com?subject=Activar%20EtolApp%20Pro%20(iOS%20%2F%20Web)" style="color:var(--oxide);">carnivalcamps@gmail.com</a>.
+        </p>
+      </div>
+
       <div class="leaf-card">
         <div class="section-head">
           <h2 class="section-title"><span class="accent-bar accent-amber"></span>Apariencia y Datos de Proforma</h2>
@@ -351,6 +407,7 @@
   </nav>
 
   <div class="toast" id="toast"></div>
+  </div><!-- /#web-app-shell -->
 
   <!-- HOJA IMPRIMIBLE PROFORMA PDF CONCEPTO 3B -->
   <section id="print-proforma"></section>

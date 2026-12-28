@@ -467,12 +467,12 @@
         </div>
 
         <div class="card-actions">
-          <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap:10px;">
-            <a class="btn-play" style="background:var(--oxide); color:#fff;" href="/etolapp/">
-              Abrir App Web (iOS / PC)
-            </a>
+          <div id="etolapp-cta-grid" style="display:grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap:10px;">
             <a class="btn-play" href="https://play.google.com/store/apps/details?id=com.etolapp.app" target="_blank" rel="noopener">
-              Google Play (Android)
+              Descargar en Google Play
+            </a>
+            <a id="etolapp-web-cta" class="btn-play" style="background:transparent; color:var(--ink); border:1.5px solid var(--border);" href="/etolapp/">
+              Versión iPhone (iOS) / PC
             </a>
           </div>
           <div class="meta-links">
@@ -545,5 +545,12 @@
       </div>
     </div>
   </footer>
+  <script>
+    // On Android phones/tablets, hide the iOS/PC Web companion button so Android users always install the native Google Play app.
+    if (/Android/i.test(navigator.userAgent || '')) {
+      var webBtn = document.getElementById('etolapp-web-cta');
+      if (webBtn) webBtn.style.display = 'none';
+    }
+  </script>
 </body>
 </html>

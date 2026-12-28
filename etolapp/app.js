@@ -106,6 +106,18 @@ window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () 
 });
 
 const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
+const isAndroid = /Android/i.test(navigator.userAgent || '');
+const FREE_WEB_MAX_QUOTES = 3;
+const FREE_WEB_MAX_ORDERS = 2;
+
+// Anti-evasion lock: Android phones/tablets are directed to the native Google Play app
+if (isAndroid) {
+  const shell = document.getElementById('web-app-shell');
+  const gate = document.getElementById('android-native-gate');
+  if (shell) shell.style.display = 'none';
+  if (gate) gate.style.display = 'block';
+}
+
 const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
 if (isIOS && !isStandalone && !sessionStorage.getItem('hide_ios_banner')) {
   document.getElementById('ios-install-banner').style.display = 'block';
@@ -391,6 +403,12 @@ async function pushCloudRow(entity, rowId, values) {
 }
 
 document.getElementById('btn-save-quote').addEventListener('click', async () => {
+  const hasCloudWorkshop = Boolean(state.user && state.linkedWorkshopId);
+  if (!hasCloudWorkshop && state.localQuotes.length >= FREE_WEB_MAX_QUOTES) {
+    toast(`Límite gratuito Web alcanzado (${FREE_WEB_MAX_QUOTES} modelos). Conecta tu Taller Pro en la nube.`);
+    switchTab('tab-cloud', 'Taller en la Nube');
+    return;
+  }
   const name = document.getElementById('c-name').value.trim() || 'Pieza sin nombre';
   const r = computeCalculation();
   const now = Date.now();
@@ -589,6 +607,16 @@ document.getElementById('c-spool-select').addEventListener('change', (e) => {
 
 /* ---------- Tab 2: Models & Client Showcase ---------- */
 function renderModels() {
+  const limitBanner = document.getElementById('free-limit-banner');
+  const limitText = document.getElementById('free-limit-text');
+  if (limitBanner && limitText) {
+    if (state.user && state.linkedWorkshopId) {
+      limitBanner.style.display = 'none';
+    } else {
+      limitBanner.style.display = 'flex';
+      limitText.textContent = `Plan gratuito Web (iOS/PC): ${state.localQuotes.length} de ${FREE_WEB_MAX_QUOTES} modelos locales usados. Conecta tu Taller Pro en la nube para uso ilimitado.`;
+    }
+  }
   const q = (document.getElementById('models-search').value || '').toLowerCase().trim();
   const hideCosts = state.showcaseMode || state.linkedRole === 'seller';
   const products = getRowsOf('workshop_products').filter((p) => Number(p.archived) !== 1);
@@ -735,6 +763,12 @@ document.getElementById('close-order-form').addEventListener('click', () => {
   document.getElementById('new-order-form-wrap').style.display = 'none';
 });
 document.getElementById('save-order-btn').addEventListener('click', async () => {
+  const hasCloudWorkshop = Boolean(state.user && state.linkedWorkshopId);
+  if (!hasCloudWorkshop && state.localOrders.length >= FREE_WEB_MAX_ORDERS) {
+    toast(`Límite gratuito Web alcanzado (${FREE_WEB_MAX_ORDERS} pedidos). Conecta tu Taller Pro en la nube.`);
+    switchTab('tab-cloud', 'Taller en la Nube');
+    return;
+  }
   const customerName = document.getElementById('o-customer').value.trim();
   const itemName = document.getElementById('o-item').value.trim();
   if (!customerName || !itemName) {
@@ -939,6 +973,7 @@ document.querySelectorAll('.nav-btn').forEach((btn) => {
   btn.addEventListener('click', () => switchTab(btn.dataset.tab, btn.dataset.title));
 });
 document.getElementById('sync-status-btn').addEventListener('click', () => switchTab('tab-cloud', 'Taller en la Nube'));
+document.getElementById('go-pro-from-models')?.addEventListener('click', () => switchTab('tab-cloud', 'Taller en la Nube'));
 
 function escapeHtml(str) {
   return String(str ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
