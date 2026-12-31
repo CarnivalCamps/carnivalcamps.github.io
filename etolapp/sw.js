@@ -1,4 +1,4 @@
-const CACHE_NAME = 'etolapp-pwa-v5';
+const CACHE_NAME = 'etolapp-pwa-v6';
 const ASSETS = [
   './',
   './index.html',

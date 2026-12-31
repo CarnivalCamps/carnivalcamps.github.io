@@ -15,7 +15,8 @@ import {
   getDocs,
   onSnapshot,
   writeBatch,
-  serverTimestamp
+  serverTimestamp,
+  Bytes
 } from 'https://www.gstatic.com/firebasejs/11.1.0/firebase-firestore.js';
 
 /* ---------- Firebase Web Configuration (`printcost-3d`, restricted by HTTP Referrer & Firebase APIs in GCP) ---------- */
@@ -58,6 +59,10 @@ const state = {
   deviceId: saved.deviceId || ('web-' + crypto.randomUUID().slice(0, 8)),
   localQuotes: saved.localQuotes || [],
   localOrders: saved.localOrders || [],
+  localThumbnails: saved.localThumbnails || {}, // quoteId -> 'data:image/jpeg;base64,...'
+  draftPhotoDataUrl: null,
+  draftPhotoBytes: null,
+  editingPhotoModelId: null,
   // Cloud synced state
   user: null,
   workshops: [],
@@ -70,15 +75,20 @@ const state = {
 };
 
 function persistLocal() {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify({
-    theme: state.theme,
-    business: state.business,
-    deviceId: state.deviceId,
-    localQuotes: state.localQuotes,
-    localOrders: state.localOrders,
-    linkedWorkshopId: state.linkedWorkshopId,
-    linkedWorkshopName: state.linkedWorkshopName
-  }));
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({
+      theme: state.theme,
+      business: state.business,
+      deviceId: state.deviceId,
+      localQuotes: state.localQuotes,
+      localOrders: state.localOrders,
+      localThumbnails: state.localThumbnails,
+      linkedWorkshopId: state.linkedWorkshopId,
+      linkedWorkshopName: state.linkedWorkshopName
+    }));
+  } catch (err) {
+    console.warn('No se pudo guardar en localStorage:', err);
+  }
 }
 
 function toast(msg) {
@@ -552,8 +562,115 @@ document.querySelectorAll('[data-profit-mode]').forEach((btn) => {
   document.getElementById(id).addEventListener('input', renderCalculation);
 });
 
+/* ---------- Thumbnail Compression & Sync (`quote_thumbnails`, <= 400px & <= 55 KB JPEG, Android parity) ---------- */
+function isSafeThumbUrl(u) {
+  return typeof u === 'string' && (u.startsWith('blob:') || /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(u));
+}
+
+function getModelThumbUrl(quoteId) {
+  const cloudBlobUrl = state.thumbnails.get(quoteId);
+  if (isSafeThumbUrl(cloudBlobUrl)) return cloudBlobUrl;
+  const localDataUrl = state.localThumbnails[quoteId];
+  if (isSafeThumbUrl(localDataUrl)) return localDataUrl;
+  return null;
+}
+
+function dataUrlToUint8Array(dataUrl) {
+  const base64 = dataUrl.split(',')[1] || '';
+  const bin = atob(base64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes;
+}
+
+function compressImageFileToThumbnail(file) {
+  return new Promise((resolve, reject) => {
+    if (!file || !file.type.startsWith('image/')) {
+      reject(new Error('Selecciona un archivo de imagen válido'));
+      return;
+    }
+    const objUrl = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(objUrl);
+      const MAX_SIDE = 400;
+      const MAX_BYTES = 55000;
+      let scale = Math.min(1, MAX_SIDE / Math.max(img.width || 1, img.height || 1));
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d');
+
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const w = Math.max(1, Math.round(img.width * scale));
+        const h = Math.max(1, Math.round(img.height * scale));
+        canvas.width = w;
+        canvas.height = h;
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(0, 0, w, h);
+        ctx.drawImage(img, 0, 0, w, h);
+
+        for (const q of [0.72, 0.56, 0.40]) {
+          const dataUrl = canvas.toDataURL('image/jpeg', q);
+          const bytes = dataUrlToUint8Array(dataUrl);
+          if (bytes.byteLength <= MAX_BYTES) {
+            resolve({ dataUrl, bytes });
+            return;
+          }
+        }
+        scale *= 0.75;
+      }
+      reject(new Error('La imagen es demasiado pesada para miniatura'));
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(objUrl);
+      reject(new Error('No se pudo leer la imagen seleccionada'));
+    };
+    img.src = objUrl;
+  });
+}
+
+function renderCalcPhotoPreview() {
+  const box = document.getElementById('calc-photo-preview');
+  const clearBtn = document.getElementById('btn-clear-calc-photo');
+  const pickBtn = document.getElementById('btn-pick-calc-photo');
+  if (!box) return;
+  if (isSafeThumbUrl(state.draftPhotoDataUrl)) {
+    box.innerHTML = `<img src="${state.draftPhotoDataUrl}" alt="Vista previa del modelo" />`;
+    if (clearBtn) clearBtn.style.display = 'inline-flex';
+    if (pickBtn) pickBtn.textContent = '📷 Cambiar foto';
+  } else {
+    box.innerHTML = `<span>Sin foto</span>`;
+    if (clearBtn) clearBtn.style.display = 'none';
+    if (pickBtn) pickBtn.textContent = '📷 Elegir / Tomar foto';
+  }
+}
+
+document.getElementById('btn-pick-calc-photo')?.addEventListener('click', () => {
+  document.getElementById('c-photo-input')?.click();
+});
+
+document.getElementById('c-photo-input')?.addEventListener('change', async (e) => {
+  const file = e.target.files?.[0];
+  e.target.value = '';
+  if (!file) return;
+  try {
+    const { dataUrl, bytes } = await compressImageFileToThumbnail(file);
+    state.draftPhotoDataUrl = dataUrl;
+    state.draftPhotoBytes = bytes;
+    renderCalcPhotoPreview();
+    toast('Foto miniatura lista');
+  } catch (err) {
+    toast(err.message || 'No se pudo procesar la foto');
+  }
+});
+
+document.getElementById('btn-clear-calc-photo')?.addEventListener('click', () => {
+  state.draftPhotoDataUrl = null;
+  state.draftPhotoBytes = null;
+  renderCalcPhotoPreview();
+});
+
 /* ---------- Save Quote (Local + Firestore Sync if Connected) ---------- */
-async function pushCloudRow(entity, rowId, values) {
+async function pushCloudRow(entity, rowId, values, deleted = false) {
   if (!db || !state.user || !state.linkedWorkshopId || state.linkedRole === 'seller') return false;
   const key = `${entity}~${rowId.replace(/%/g, '%25').replace(/\//g, '%2F')}`;
   const batch = writeBatch(db);
@@ -562,8 +679,8 @@ async function pushCloudRow(entity, rowId, values) {
   batch.set(rowRef, {
     e: entity,
     r: rowId,
-    v: values,
-    d: false,
+    v: deleted ? null : values,
+    d: Boolean(deleted),
     c: Date.now(),
     dev: state.deviceId,
     s: 22,
@@ -576,6 +693,33 @@ async function pushCloudRow(entity, rowId, values) {
   });
   await batch.commit();
   return true;
+}
+
+async function saveOrRemoveModelThumbnail(quoteId, dataUrl, jpegBytes) {
+  if (dataUrl && jpegBytes) {
+    state.localThumbnails[quoteId] = dataUrl;
+    const blobUrl = URL.createObjectURL(new Blob([jpegBytes], { type: 'image/jpeg' }));
+    state.thumbnails.set(quoteId, blobUrl);
+    persistLocal();
+    renderModels();
+    try {
+      await pushCloudRow('quote_thumbnails', quoteId, {
+        id: quoteId,
+        jpeg: Bytes.fromUint8Array(jpegBytes),
+        updatedAt: Date.now()
+      }, false);
+    } catch (err) {
+      console.warn('Thumbnail pending cloud sync:', err);
+    }
+  } else {
+    delete state.localThumbnails[quoteId];
+    state.thumbnails.delete(quoteId);
+    persistLocal();
+    renderModels();
+    try {
+      await pushCloudRow('quote_thumbnails', quoteId, null, true);
+    } catch (_) {}
+  }
 }
 
 document.getElementById('btn-save-quote').addEventListener('click', async () => {
@@ -629,13 +773,24 @@ document.getElementById('btn-save-quote').addEventListener('click', async () => 
     result_estimatedProfit: r.estimatedProfit.toFixed(r.digits)
   };
 
+  const capturedPhotoUrl = state.draftPhotoDataUrl;
+  const capturedPhotoBytes = state.draftPhotoBytes;
+  if (capturedPhotoUrl) {
+    state.localThumbnails[id] = capturedPhotoUrl;
+  }
   state.localQuotes.unshift(rowValues);
+  state.draftPhotoDataUrl = null;
+  state.draftPhotoBytes = null;
+  renderCalcPhotoPreview();
   persistLocal();
   renderModels();
 
   try {
     const synced = await pushCloudRow('quotes', id, rowValues);
-    toast(synced ? 'Modelo guardado y sincronizado con la nube' : 'Modelo guardado en este dispositivo');
+    if (capturedPhotoUrl && capturedPhotoBytes) {
+      await saveOrRemoveModelThumbnail(id, capturedPhotoUrl, capturedPhotoBytes);
+    }
+    toast(synced ? 'Modelo y foto guardados en la nube' : 'Modelo guardado en este dispositivo');
   } catch (e) {
     console.warn(e);
     toast('Modelo guardado localmente (pendiente de nube)');
@@ -655,6 +810,10 @@ document.getElementById('btn-export-pdf').addEventListener('click', () => {
   const folio = formatFolio('PRO', Date.now(), crypto.randomUUID());
   const workshopName = state.business.name.trim() || state.linkedWorkshopName || 'EtolApp · Taller 3D';
   const contact = state.business.contact.trim() || 'Proforma comercial de impresión 3D';
+
+  const proformaThumbHtml = isSafeThumbUrl(state.draftPhotoDataUrl)
+    ? `<img src="${state.draftPhotoDataUrl}" alt="" style="width:56px; height:56px; object-fit:cover; border-radius:6px; border:1px solid #D5CEC0; margin-right:12px; vertical-align:middle;" />`
+    : '';
 
   document.getElementById('print-proforma').innerHTML = `
     <div class="pdf-stripe">
@@ -686,7 +845,7 @@ document.getElementById('btn-export-pdf').addEventListener('click', () => {
       </thead>
       <tbody>
         <tr>
-          <td><strong>${escapeHtml(name)}</strong></td>
+          <td>${proformaThumbHtml}<strong>${escapeHtml(name)}</strong></td>
           <td>${r.pieces}</td>
           <td>${fmtMoney(r.currency, r.unitPrice)}</td>
           <td><strong>${fmtMoney(r.currency, r.totalPrice)}</strong></td>
@@ -819,18 +978,27 @@ function renderModels() {
     const cur = item.result_currencyCode || item.input_currencyCode || 'BOB';
     const unitPrice = fmtMoney(cur, item.result_unitPrice);
     const unitCost = fmtMoney(cur, item.result_unitCost);
-    const rawThumb = state.thumbnails.get(item.id);
-    const thumbUrl = typeof rawThumb === 'string' && rawThumb.startsWith('blob:') ? rawThumb : null;
+    const thumbUrl = getModelThumbUrl(item.id);
     const stock = stockByModel.get(item.id) || 0;
     const stockBadge = stock > 0
       ? `<span class="badge ok">${stock} disp.</span>`
       : `<span class="badge">Bajo pedido</span>`;
 
+    const photoOverlay = hideCosts
+      ? ''
+      : `<div class="model-photo-actions">
+           <button type="button" class="thumb-mini-btn" data-pick-model-photo="${escapeHtml(item.id)}">${thumbUrl ? '📷 Cambiar' : '📷 Foto'}</button>
+           ${thumbUrl ? `<button type="button" class="thumb-mini-btn" data-clear-model-photo="${escapeHtml(item.id)}" title="Quitar foto">✕</button>` : ''}
+         </div>`;
+
     return `
       <article class="model-card">
-        ${thumbUrl
-          ? `<img src="${thumbUrl}" alt="${escapeHtml(item.name)}" class="model-thumb" />`
-          : `<div class="model-thumb">${escapeHtml((item.input_technology || '3D') + ' · ' + (item.name || '').slice(0, 18))}</div>`}
+        <div class="model-card-thumb-wrap">
+          ${thumbUrl
+            ? `<img src="${thumbUrl}" alt="${escapeHtml(item.name)}" class="model-thumb" />`
+            : `<div class="model-thumb">${escapeHtml((item.input_technology || '3D') + ' · ' + (item.name || '').slice(0, 18))}</div>`}
+          ${photoOverlay}
+        </div>
         <div class="model-body">
           <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
             ${stockBadge}
@@ -843,7 +1011,38 @@ function renderModels() {
       </article>
     `;
   }).join('');
+
+  grid.querySelectorAll('[data-pick-model-photo]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.editingPhotoModelId = btn.getAttribute('data-pick-model-photo');
+      document.getElementById('model-card-photo-input')?.click();
+    });
+  });
+
+  grid.querySelectorAll('[data-clear-model-photo]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const qid = btn.getAttribute('data-clear-model-photo');
+      if (!qid) return;
+      await saveOrRemoveModelThumbnail(qid, null, null);
+      toast('Foto eliminada del modelo');
+    });
+  });
 }
+
+document.getElementById('model-card-photo-input')?.addEventListener('change', async (e) => {
+  const file = e.target.files?.[0];
+  e.target.value = '';
+  const targetId = state.editingPhotoModelId;
+  state.editingPhotoModelId = null;
+  if (!file || !targetId) return;
+  try {
+    const { dataUrl, bytes } = await compressImageFileToThumbnail(file);
+    await saveOrRemoveModelThumbnail(targetId, dataUrl, bytes);
+    toast('Foto miniatura guardada en el modelo');
+  } catch (err) {
+    toast(err.message || 'No se pudo actualizar la foto');
+  }
+});
 
 document.getElementById('models-search').addEventListener('input', renderModels);
 document.getElementById('toggle-showcase-btn').addEventListener('click', () => {
@@ -1004,6 +1203,9 @@ function subscribeWorkshopRows(workshopId, workshopName, role) {
       const data = chg.doc.data();
       if (chg.type === 'removed' || data.d) {
         state.cloudRows.delete(chg.doc.id);
+        if (data?.e === 'quote_thumbnails' && data?.r) {
+          state.thumbnails.delete(data.r);
+        }
         return;
       }
       state.cloudRows.set(chg.doc.id, data);
