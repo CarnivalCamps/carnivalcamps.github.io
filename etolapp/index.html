@@ -55,6 +55,9 @@
         </div>
       </div>
       <div class="header-badges">
+        <button type="button" class="sync-pill" id="btn-open-onboarding" title="Ver guía de funciones de Etolapp">
+          ? Guía
+        </button>
         <button type="button" class="action-pill" id="btn-open-mobile-qr" style="display:none;">
           📲 Llevar a mi celular
         </button>
@@ -403,6 +406,86 @@
       </div>
     </section>
   </main>
+
+  <!-- MODAL 0: ONBOARDING AUTOMÁTICO DE BIENVENIDA (PRIMERA APERTURA EN LA WEB) -->
+  <div class="modal-backdrop" id="welcome-onboarding-modal" role="dialog" aria-modal="true" aria-labelledby="welcome-modal-title">
+    <div class="modal-card onboard-card">
+      <div class="top-accent-bar" style="position:static; height:5px;"><span></span><span></span><span></span><span></span></div>
+      <div class="onboard-body">
+        <div class="onboard-hero">
+          <img src="./icon-192.png" alt="Etolapp" class="onboard-logo" />
+          <div style="flex:1;">
+            <span class="badge warn" style="border-color:var(--oxide); color:var(--oxide); margin-bottom:4px;">Bienvenido a Etolapp 2.0</span>
+            <h2 id="welcome-modal-title" style="font-family:'Barlow Condensed',sans-serif; font-size:1.75rem; line-height:1.05; text-transform:uppercase;">
+              Tu taller 3D en orden y rentable
+            </h2>
+          </div>
+          <button type="button" class="icon-btn" id="close-onboarding-modal" aria-label="Cerrar">✕</button>
+        </div>
+
+        <p style="font-size:0.9rem; color:var(--ink-soft); line-height:1.5;">
+          Todo lo que necesitas para cotizar con precisión, mostrar tu catálogo sin revelar costos y organizar tus pedidos e inventario de impresión 3D:
+        </p>
+
+        <div class="onboard-grid">
+          <div class="onboard-item">
+            <span class="onboard-dot" style="background:var(--emerald);"></span>
+            <div style="font-size:0.87rem;">
+              <strong>Calculadora Pro + Precios Mayoristas (Gratis)</strong>
+              <div style="color:var(--ink-soft); margin-top:2px;">
+                Calcula piezas en FDM, Resina y multicolor AMS (con purga e insumos), convierte Recargo ↔ Margen, obtén escalas por volumen (12, 50, 100 uds) y exporta Proformas PDF o por WhatsApp.
+              </div>
+            </div>
+          </div>
+
+          <div class="onboard-item">
+            <span class="onboard-dot" style="background:var(--amber);"></span>
+            <div style="font-size:0.87rem;">
+              <strong>Catálogo, Modo Vitrina y Pedidos</strong>
+              <div style="color:var(--ink-soft); margin-top:2px;">
+                Activa el <strong>Modo Vitrina</strong> para enseñar precios al cliente ocultando tus costos y márgenes, y registra pedidos con botón directo a WhatsApp (gratis en Web hasta 3 modelos y 2 pedidos locales).
+              </div>
+            </div>
+          </div>
+
+          <div class="onboard-item">
+            <span class="onboard-dot" style="background:var(--petrol);"></span>
+            <div style="font-size:0.87rem;">
+              <strong>App Completa en Android · Acceso Directo en iPhone y PC</strong>
+              <div style="color:var(--ink-soft); margin-top:2px;" id="onboard-device-note">
+                En <strong>Android (Google Play)</strong> tienes además Punto de Venta de Feria, Bobinas por gramo con tara, Impresoras, Finanzas y Respaldos ZIP. En <strong>iPhone/iPad</strong> funciona desde esta App Web oficial instalando su acceso directo en la pantalla de inicio.
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="onboard-pro-box">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:4px;">
+            <strong style="font-family:'Barlow Condensed',sans-serif; font-size:1.15rem; text-transform:uppercase;">Ventajas de EtolApp Pro</strong>
+            <span class="badge ok">7 días gratis</span>
+          </div>
+          <div style="font-size:0.84rem; color:var(--ink-soft); line-height:1.45;">
+            Sincroniza en tiempo real hasta <strong>5 equipos (Android, iPhone, iPad y PC)</strong> sin límite de modelos ni pedidos, genera <strong>Proformas PDF con tu propio Logo y QR de cobro</strong>, emite <strong>Comprobantes de Anticipo / Notas de Entrega</strong> y habilita el <strong>Modo Vendedor de Feria</strong>.
+          </div>
+        </div>
+
+        <div style="display:grid; gap:9px;">
+          <button type="button" class="btn btn-primary" id="btn-onboard-start" style="width:100%;">
+            Empezar a usar Etolapp Web
+          </button>
+          <button type="button" class="btn btn-outline" id="btn-onboard-mobile-qr" style="width:100%; display:none;">
+            📲 Llevar la app a mi celular (QR Android / iPhone)
+          </button>
+          <button type="button" class="btn btn-outline" id="btn-onboard-ios-install" style="width:100%; display:none;">
+            📲 Cómo instalar el acceso directo en mi iPhone / iPad
+          </button>
+          <button type="button" class="btn btn-outline" id="btn-onboard-pro" style="width:100%;">
+            Ver Taller en la Nube y planes EtolApp Pro
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <!-- MODAL 1: PUENTE PC -> CELULAR CON QRs ESTÁTICOS VERIFICADOS -->
   <div class="modal-backdrop" id="mobile-qr-modal" role="dialog" aria-modal="true" aria-labelledby="qr-modal-title">

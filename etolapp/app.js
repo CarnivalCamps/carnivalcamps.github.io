@@ -128,8 +128,28 @@ if (isAndroid) {
 }
 
 const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+const ONBOARDING_KEY = 'etolapp_web_onboarding_seen_v1';
+const onboardingModal = document.getElementById('welcome-onboarding-modal');
 const mobileQrModal = document.getElementById('mobile-qr-modal');
 const iosGuideModal = document.getElementById('ios-guide-modal');
+
+function markOnboardingSeen() {
+  try { localStorage.setItem(ONBOARDING_KEY, '1'); } catch (_) {}
+}
+
+function openOnboardingModal() {
+  if (!onboardingModal) return;
+  const qrCta = document.getElementById('btn-onboard-mobile-qr');
+  const iosCta = document.getElementById('btn-onboard-ios-install');
+  if (qrCta) qrCta.style.display = (!isIOS && !isAndroid) ? 'inline-flex' : 'none';
+  if (iosCta) iosCta.style.display = (isIOS && !isStandalone) ? 'inline-flex' : 'none';
+  onboardingModal.classList.add('open');
+}
+
+function closeOnboardingModal() {
+  markOnboardingSeen();
+  onboardingModal?.classList.remove('open');
+}
 
 function openIosGuideModal() {
   if (!iosGuideModal) return;
@@ -152,21 +172,53 @@ if (isIOS && !isStandalone) {
 }
 
 // Strict exact-match boolean check for ?instalar=ios (never injects or redirects to query values)
-if (new URLSearchParams(window.location.search).get('instalar') === 'ios' && !isAndroid && !isStandalone) {
+const wantsIosInstallModal = new URLSearchParams(window.location.search).get('instalar') === 'ios' && !isAndroid && !isStandalone;
+let hasSeenOnboarding = false;
+try { hasSeenOnboarding = localStorage.getItem(ONBOARDING_KEY) === '1'; } catch (_) {}
+
+if (wantsIosInstallModal) {
   openIosGuideModal();
+} else if (!isAndroid && !hasSeenOnboarding) {
+  openOnboardingModal();
+}
+
+document.getElementById('btn-open-onboarding')?.addEventListener('click', openOnboardingModal);
+document.getElementById('close-onboarding-modal')?.addEventListener('click', closeOnboardingModal);
+document.getElementById('btn-onboard-start')?.addEventListener('click', closeOnboardingModal);
+document.getElementById('btn-onboard-mobile-qr')?.addEventListener('click', () => {
+  closeOnboardingModal();
+  mobileQrModal?.classList.add('open');
+});
+document.getElementById('btn-onboard-ios-install')?.addEventListener('click', () => {
+  closeOnboardingModal();
+  openIosGuideModal();
+});
+document.getElementById('btn-onboard-pro')?.addEventListener('click', () => {
+  closeOnboardingModal();
+  switchTab('tab-cloud', 'Taller en la Nube');
+});
+
+function closeIosGuideAndMaybeOnboard() {
+  iosGuideModal?.classList.remove('open');
+  let seen = true;
+  try { seen = localStorage.getItem(ONBOARDING_KEY) === '1'; } catch (_) {}
+  if (!seen && !isAndroid) openOnboardingModal();
 }
 
 document.getElementById('btn-open-ios-guide')?.addEventListener('click', openIosGuideModal);
 document.getElementById('btn-banner-ios-steps')?.addEventListener('click', openIosGuideModal);
-document.getElementById('close-ios-guide-modal')?.addEventListener('click', () => iosGuideModal?.classList.remove('open'));
-document.getElementById('done-ios-guide-btn')?.addEventListener('click', () => iosGuideModal?.classList.remove('open'));
+document.getElementById('close-ios-guide-modal')?.addEventListener('click', closeIosGuideAndMaybeOnboard);
+document.getElementById('done-ios-guide-btn')?.addEventListener('click', closeIosGuideAndMaybeOnboard);
 
 document.getElementById('btn-open-mobile-qr')?.addEventListener('click', () => mobileQrModal?.classList.add('open'));
 document.getElementById('close-mobile-qr-modal')?.addEventListener('click', () => mobileQrModal?.classList.remove('open'));
 
-[mobileQrModal, iosGuideModal].forEach((modal) => {
+[onboardingModal, mobileQrModal, iosGuideModal].forEach((modal) => {
   modal?.addEventListener('click', (e) => {
-    if (e.target === modal) modal.classList.remove('open');
+    if (e.target === modal) {
+      if (modal === onboardingModal) closeOnboardingModal();
+      else modal.classList.remove('open');
+    }
   });
 });
 
