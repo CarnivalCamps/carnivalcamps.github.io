@@ -3,6 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none';" />
+  <meta name="referrer" content="strict-origin-when-cross-origin" />
   <title>Carnival Camps — Apps para Emprendedores, Makers 3D y Traders P2P</title>
   <meta name="description" content="Estudio independiente creador de Etolapp (gestión integral de impresión 3D, pedidos, filamentos y ferias) y P2P Trade Tracker (control de operaciones y rentabilidad P2P)." />
   <meta name="theme-color" content="#1B1B19" />
@@ -128,7 +130,7 @@
     }
 
     .hero {
-      padding: 64px 0 48px;
+      padding: 56px 0 40px;
     }
 
     .eyebrow {
@@ -163,6 +165,7 @@
       grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
       gap: 28px;
       padding: 16px 0 64px;
+      align-items: start;
     }
 
     .app-card {
@@ -173,7 +176,7 @@
       display: flex;
       flex-direction: column;
       justify-content: space-between;
-      gap: 24px;
+      gap: 22px;
       position: relative;
       overflow: hidden;
     }
@@ -258,7 +261,7 @@
     }
 
     .feature-list li {
-      font-size: 0.93rem;
+      font-size: 0.92rem;
       display: flex;
       align-items: flex-start;
       gap: 10px;
@@ -274,6 +277,119 @@
 
     .dot-oxide { background: var(--oxide); }
     .dot-petrol { background: var(--emerald); }
+
+    .ios-note-box {
+      background: rgba(232, 168, 23, 0.11);
+      border: 1px solid rgba(232, 168, 23, 0.55);
+      border-radius: 10px;
+      padding: 12px 14px;
+      font-size: 0.85rem;
+      line-height: 1.48;
+      color: var(--ink);
+    }
+
+    .ios-note-box strong {
+      color: var(--oxide);
+    }
+
+    .pc-qr-section {
+      background: var(--paper);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+    }
+
+    .pc-qr-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 10px;
+      flex-wrap: wrap;
+    }
+
+    .pc-qr-title {
+      font-family: 'Barlow Condensed', sans-serif;
+      font-size: 1.15rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.02em;
+    }
+
+    .verified-pill {
+      font-size: 0.72rem;
+      font-weight: 700;
+      color: var(--emerald);
+      border: 1px solid var(--emerald);
+      border-radius: 999px;
+      padding: 2px 8px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .qr-duo {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+      gap: 12px;
+    }
+
+    .qr-tile {
+      background: var(--paper-card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      gap: 8px;
+    }
+
+    .qr-svg {
+      width: 128px;
+      height: 128px;
+      border-radius: 8px;
+      border: 1px solid #D6CFC1;
+      background: #FFFFFF;
+      padding: 4px;
+    }
+
+    .qr-label {
+      font-weight: 700;
+      font-size: 0.86rem;
+      line-height: 1.25;
+    }
+
+    .qr-domain {
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-size: 0.72rem;
+      color: var(--ink-soft);
+      word-break: break-all;
+    }
+
+    .btn-mini {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--ink);
+      border-radius: 7px;
+      padding: 5px 10px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      cursor: pointer;
+      width: 100%;
+    }
+
+    .btn-mini:hover {
+      border-color: var(--oxide);
+      color: var(--oxide);
+    }
+
+    .security-caption {
+      font-size: 0.75rem;
+      color: var(--ink-soft);
+      margin-top: 10px;
+      line-height: 1.4;
+    }
 
     .card-actions {
       display: flex;
@@ -295,6 +411,7 @@
       font-size: 0.95rem;
       padding: 13px 20px;
       border-radius: 10px;
+      text-align: center;
       transition: transform 0.12s ease, opacity 0.12s ease;
     }
 
@@ -407,7 +524,7 @@
       </a>
       <nav class="nav-links">
         <a href="#apps">Aplicaciones</a>
-        <a href="https://carnivalcamps.github.io/etolapp-privacy/">Privacidad Etolapp</a>
+        <a href="https://carnivalcamps.github.io/etolapp-privacy/" rel="noopener noreferrer">Privacidad Etolapp</a>
         <a href="/eliminar-cuenta.html">Eliminación de datos</a>
         <a href="#soporte">Soporte</a>
       </nav>
@@ -419,7 +536,7 @@
       <span class="eyebrow">Estudio Independiente de Software</span>
       <h1>Herramientas precisas para emprendedores reales</h1>
       <p>
-        En <strong>Carnival Camps</strong> diseñamos aplicaciones rápidas, claras y confiables para controlar costos, inventarios, pedidos y rentabilidad diaria desde tu teléfono, incluso sin conexión a internet.
+        En <strong>Carnival Camps</strong> diseñamos aplicaciones rápidas, claras y confiables para controlar costos, inventarios, pedidos y rentabilidad diaria desde tu teléfono o computadora, incluso sin conexión a internet.
       </p>
     </section>
 
@@ -428,7 +545,6 @@
       <article class="app-card etolapp">
         <div>
           <div class="app-header">
-            <!-- Concepto 3B Workshop Badge Vector Emblem -->
             <svg class="app-icon" viewBox="0 0 108 108" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Logo de Etolapp">
               <rect width="108" height="108" rx="24" fill="#1B1B19"/>
               <rect x="70" y="27.5" width="12" height="11" rx="3" fill="#D94E1F"/>
@@ -455,28 +571,65 @@
           </div>
 
           <p class="app-desc">
-            El sistema operativo de bolsillo para emprendedores de impresión 3D y talleres makers: cotiza piezas multicolor, organiza pedidos, controla bobinas y vende en ferias.
+            Tu sistema completo de taller para impresión 3D: cotiza piezas multicolor y por volumen, emite proformas PDF con tu logo y QR de cobro, controla bobinas y vende en ferias.
           </p>
 
           <ul class="feature-list">
-            <li><span class="feature-dot dot-oxide"></span><span><strong>Calculadora Pro (FDM, Resina y AMS):</strong> material, filamentos extra/purga, accesorios, energía, desgaste y conversión Recargo ↔ Margen.</span></li>
-            <li><span class="feature-dot dot-oxide"></span><span><strong>Pedidos y Proformas PDF por WhatsApp:</strong> folios profesionales, fotos de referencia, anticipos, reservas de stock y entregas.</span></li>
-            <li><span class="feature-dot dot-oxide"></span><span><strong>Inventario de Bobinas, Feria y Vitrina:</strong> control por gramo con tara, cobro rápido sin anuncios en feria y catálogo limpio para clientes.</span></li>
-            <li><span class="feature-dot dot-oxide"></span><span><strong>Offline-first + Taller en la Nube:</strong> respaldos ZIP locales o sincronización en tiempo real entre socios y vendedores.</span></li>
+            <li><span class="feature-dot dot-oxide"></span><span><strong>Calculadora Pro + Precios Mayoristas:</strong> FDM, Resina, multicolor AMS, conversión Recargo ↔ Margen y tablas por volumen (12, 50, 100 uds).</span></li>
+            <li><span class="feature-dot dot-oxide"></span><span><strong>Proformas y Recibos PDF con tu Logo y QR:</strong> anticipo calculado automáticamente, comprobantes de abono, notas de entrega y WhatsApp en 1 toque.</span></li>
+            <li><span class="feature-dot dot-oxide"></span><span><strong>Inventario de Bobinas, Feria y Vitrina:</strong> control por gramo con tara, punto de venta sin anuncios en feria y catálogo limpio para clientes.</span></li>
+            <li><span class="feature-dot dot-oxide"></span><span><strong>Offline-first + Taller en la Nube:</strong> respaldos ZIP locales con fotos o sincronización en vivo entre Android, iPhone y PC.</span></li>
           </ul>
+        </div>
+
+        <!-- ACLARACIÓN CLARA PARA USUARIOS DE IPHONE / IPAD -->
+        <div id="ios-clarity-note" class="ios-note-box">
+          <strong>¿Usas iPhone o iPad (iOS)?</strong> Etolapp no está en la App Store: en iOS funciona exclusivamente desde nuestra <strong>App Web oficial</strong> y puedes <strong>instalar su acceso directo con ícono propio en tu pantalla de inicio</strong> (a pantalla completa y sin internet).
+        </div>
+
+        <!-- PUENTE PC -> CELULAR CON CÓDIGOS QR ESTÁTICOS VERIFICADOS (SIN APIS EXTERNAS) -->
+        <div id="pc-qr-bridge" class="pc-qr-section">
+          <div class="pc-qr-head">
+            <span class="pc-qr-title">¿Estás en tu PC? Llévala a tu celular</span>
+            <span class="verified-pill">✓ QR Oficial Estático</span>
+          </div>
+          <div class="qr-duo">
+            <div class="qr-tile">
+              <svg class="qr-svg" viewBox="0 0 39 39" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="QR Oficial Google Play para Etolapp Android">
+                <rect width="39" height="39" fill="#FFFFFF"/>
+                <path fill="#1B1B19" d="M3 3h7v1h-7zM13 3h1v1h-1zM15 3h1v1h-1zM17 3h1v1h-1zM19 3h8v1h-8zM29 3h7v1h-7zM3 4h1v1h-1zM9 4h1v1h-1zM11 4h1v1h-1zM13 4h1v1h-1zM18 4h2v1h-2zM21 4h1v1h-1zM23 4h1v1h-1zM29 4h1v1h-1zM35 4h1v1h-1zM3 5h1v1h-1zM5 5h3v1h-3zM9 5h1v1h-1zM15 5h1v1h-1zM18 5h1v1h-1zM22 5h3v1h-3zM26 5h1v1h-1zM29 5h1v1h-1zM31 5h3v1h-3zM35 5h1v1h-1zM3 6h1v1h-1zM5 6h3v1h-3zM9 6h1v1h-1zM11 6h3v1h-3zM15 6h4v1h-4zM20 6h1v1h-1zM22 6h2v1h-2zM25 6h3v1h-3zM29 6h1v1h-1zM31 6h3v1h-3zM35 6h1v1h-1zM3 7h1v1h-1zM5 7h3v1h-3zM9 7h1v1h-1zM12 7h1v1h-1zM17 7h1v1h-1zM19 7h1v1h-1zM21 7h2v1h-2zM24 7h1v1h-1zM26 7h1v1h-1zM29 7h1v1h-1zM31 7h3v1h-3zM35 7h1v1h-1zM3 8h1v1h-1zM9 8h1v1h-1zM11 8h2v1h-2zM14 8h2v1h-2zM18 8h1v1h-1zM23 8h3v1h-3zM27 8h1v1h-1zM29 8h1v1h-1zM35 8h1v1h-1zM3 9h7v1h-7zM11 9h1v1h-1zM13 9h1v1h-1zM15 9h1v1h-1zM17 9h1v1h-1zM19 9h1v1h-1zM21 9h1v1h-1zM23 9h1v1h-1zM25 9h1v1h-1zM27 9h1v1h-1zM29 9h7v1h-7zM12 10h3v1h-3zM19 10h1v1h-1zM21 10h2v1h-2zM24 10h2v1h-2zM3 11h5v1h-5zM9 11h4v1h-4zM14 11h1v1h-1zM20 11h2v1h-2zM23 11h1v1h-1zM28 11h1v1h-1zM30 11h1v1h-1zM32 11h1v1h-1zM34 11h1v1h-1zM5 12h1v1h-1zM10 12h1v1h-1zM13 12h1v1h-1zM15 12h2v1h-2zM20 12h1v1h-1zM22 12h2v1h-2zM26 12h1v1h-1zM29 12h1v1h-1zM33 12h3v1h-3zM3 13h3v1h-3zM8 13h3v1h-3zM13 13h1v1h-1zM16 13h3v1h-3zM25 13h1v1h-1zM28 13h2v1h-2zM31 13h2v1h-2zM34 13h1v1h-1zM4 14h1v1h-1zM6 14h2v1h-2zM10 14h2v1h-2zM15 14h2v1h-2zM18 14h1v1h-1zM23 14h7v1h-7zM31 14h1v1h-1zM33 14h1v1h-1zM5 15h2v1h-2zM8 15h6v1h-6zM15 15h1v1h-1zM17 15h4v1h-4zM22 15h1v1h-1zM25 15h1v1h-1zM28 15h1v1h-1zM30 15h3v1h-3zM4 16h2v1h-2zM8 16h1v1h-1zM11 16h1v1h-1zM19 16h1v1h-1zM21 16h4v1h-4zM26 16h1v1h-1zM29 16h1v1h-1zM34 16h2v1h-2zM3 17h4v1h-4zM8 17h5v1h-5zM14 17h2v1h-2zM18 17h1v1h-1zM20 17h2v1h-2zM23 17h2v1h-2zM28 17h1v1h-1zM31 17h1v1h-1zM34 17h1v1h-1zM6 18h1v1h-1zM8 18h1v1h-1zM12 18h1v1h-1zM14 18h1v1h-1zM17 18h2v1h-2zM24 18h3v1h-3zM28 18h2v1h-2zM33 18h1v1h-1zM3 19h1v1h-1zM6 19h1v1h-1zM9 19h1v1h-1zM11 19h2v1h-2zM14 19h1v1h-1zM18 19h3v1h-3zM22 19h1v1h-1zM25 19h4v1h-4zM30 19h2v1h-2zM34 19h1v1h-1zM3 20h2v1h-2zM6 20h1v1h-1zM10 20h1v1h-1zM13 20h1v1h-1zM15 20h3v1h-3zM19 20h9v1h-9zM29 20h1v1h-1zM32 20h1v1h-1zM34 20h2v1h-2zM4 21h1v1h-1zM6 21h1v1h-1zM8 21h2v1h-2zM16 21h5v1h-5zM23 21h2v1h-2zM28 21h5v1h-5zM34 21h1v1h-1zM3 22h4v1h-4zM8 22h1v1h-1zM10 22h1v1h-1zM15 22h2v1h-2zM18 22h1v1h-1zM24 22h1v1h-1zM31 22h1v1h-1zM33 22h1v1h-1zM4 23h1v1h-1zM7 23h1v1h-1zM9 23h2v1h-2zM12 23h1v1h-1zM15 23h1v1h-1zM17 23h2v1h-2zM20 23h1v1h-1zM25 23h4v1h-4zM30 23h2v1h-2zM34 23h1v1h-1zM3 24h4v1h-4zM13 24h1v1h-1zM19 24h8v1h-8zM29 24h2v1h-2zM32 24h1v1h-1zM34 24h2v1h-2zM3 25h1v1h-1zM6 25h1v1h-1zM9 25h1v1h-1zM11 25h5v1h-5zM18 25h1v1h-1zM24 25h1v1h-1zM28 25h1v1h-1zM32 25h1v1h-1zM34 25h1v1h-1zM3 26h1v1h-1zM5 26h1v1h-1zM7 26h2v1h-2zM14 26h1v1h-1zM17 26h3v1h-3zM23 26h2v1h-2zM26 26h1v1h-1zM28 26h1v1h-1zM30 26h4v1h-4zM3 27h1v1h-1zM6 27h1v1h-1zM8 27h3v1h-3zM13 27h2v1h-2zM20 27h2v1h-2zM23 27h1v1h-1zM25 27h8v1h-8zM35 27h1v1h-1zM11 28h1v1h-1zM15 28h3v1h-3zM19 28h7v1h-7zM27 28h1v1h-1zM31 28h1v1h-1zM33 28h1v1h-1zM35 28h1v1h-1zM3 29h7v1h-7zM11 29h1v1h-1zM16 29h5v1h-5zM23 29h1v1h-1zM26 29h2v1h-2zM29 29h1v1h-1zM31 29h1v1h-1zM33 29h2v1h-2zM3 30h1v1h-1zM9 30h1v1h-1zM13 30h1v1h-1zM15 30h2v1h-2zM19 30h1v1h-1zM21 30h1v1h-1zM23 30h5v1h-5zM31 30h4v1h-4zM3 31h1v1h-1zM5 31h3v1h-3zM9 31h1v1h-1zM11 31h3v1h-3zM15 31h1v1h-1zM17 31h1v1h-1zM20 31h1v1h-1zM27 31h5v1h-5zM34 31h2v1h-2zM3 32h1v1h-1zM5 32h3v1h-3zM9 32h1v1h-1zM11 32h2v1h-2zM19 32h1v1h-1zM21 32h3v1h-3zM26 32h1v1h-1zM31 32h2v1h-2zM34 32h2v1h-2zM3 33h1v1h-1zM5 33h3v1h-3zM9 33h1v1h-1zM11 33h2v1h-2zM14 33h2v1h-2zM18 33h1v1h-1zM25 33h1v1h-1zM27 33h1v1h-1zM29 33h1v1h-1zM33 33h1v1h-1zM3 34h1v1h-1zM9 34h1v1h-1zM11 34h4v1h-4zM17 34h3v1h-3zM23 34h3v1h-3zM28 34h2v1h-2zM32 34h2v1h-2zM3 35h7v1h-7zM11 35h1v1h-1zM14 35h1v1h-1zM18 35h3v1h-3zM25 35h3v1h-3zM29 35h2v1h-2zM34 35h1v1h-1z"/>
+              </svg>
+              <div class="qr-label">Android · Google Play</div>
+              <div class="qr-domain">play.google.com · com.etolapp.app</div>
+              <button type="button" class="btn-mini" data-copy-official="play">Copiar enlace Play Store</button>
+            </div>
+
+            <div class="qr-tile">
+              <svg class="qr-svg" viewBox="0 0 39 39" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="QR Oficial Acceso Directo Web para iPhone y iPad">
+                <rect width="39" height="39" fill="#FFFFFF"/>
+                <path fill="#1B1B19" d="M3 3h7v1h-7zM13 3h1v1h-1zM15 3h4v1h-4zM22 3h3v1h-3zM26 3h1v1h-1zM29 3h7v1h-7zM3 4h1v1h-1zM9 4h1v1h-1zM11 4h1v1h-1zM13 4h1v1h-1zM16 4h6v1h-6zM29 4h1v1h-1zM35 4h1v1h-1zM3 5h1v1h-1zM5 5h3v1h-3zM9 5h1v1h-1zM15 5h2v1h-2zM18 5h1v1h-1zM22 5h3v1h-3zM29 5h1v1h-1zM31 5h3v1h-3zM35 5h1v1h-1zM3 6h1v1h-1zM5 6h3v1h-3zM9 6h1v1h-1zM11 6h3v1h-3zM15 6h1v1h-1zM17 6h2v1h-2zM20 6h1v1h-1zM22 6h1v1h-1zM29 6h1v1h-1zM31 6h3v1h-3zM35 6h1v1h-1zM3 7h1v1h-1zM5 7h3v1h-3zM9 7h1v1h-1zM12 7h1v1h-1zM18 7h2v1h-2zM22 7h2v1h-2zM26 7h1v1h-1zM29 7h1v1h-1zM31 7h3v1h-3zM35 7h1v1h-1zM3 8h1v1h-1zM9 8h1v1h-1zM11 8h2v1h-2zM14 8h2v1h-2zM23 8h1v1h-1zM25 8h1v1h-1zM27 8h1v1h-1zM29 8h1v1h-1zM35 8h1v1h-1zM3 9h7v1h-7zM11 9h1v1h-1zM13 9h1v1h-1zM15 9h1v1h-1zM17 9h1v1h-1zM19 9h1v1h-1zM21 9h1v1h-1zM23 9h1v1h-1zM25 9h1v1h-1zM27 9h1v1h-1zM29 9h7v1h-7zM12 10h3v1h-3zM17 10h1v1h-1zM19 10h1v1h-1zM21 10h1v1h-1zM24 10h1v1h-1zM27 10h1v1h-1zM3 11h5v1h-5zM9 11h4v1h-4zM14 11h1v1h-1zM19 11h2v1h-2zM22 11h1v1h-1zM25 11h4v1h-4zM30 11h1v1h-1zM32 11h1v1h-1zM34 11h1v1h-1zM4 12h4v1h-4zM10 12h1v1h-1zM13 12h1v1h-1zM15 12h4v1h-4zM21 12h3v1h-3zM26 12h1v1h-1zM29 12h1v1h-1zM33 12h3v1h-3zM3 13h1v1h-1zM5 13h1v1h-1zM9 13h2v1h-2zM13 13h1v1h-1zM16 13h4v1h-4zM21 13h1v1h-1zM23 13h2v1h-2zM27 13h3v1h-3zM32 13h1v1h-1zM34 13h1v1h-1zM3 14h2v1h-2zM7 14h2v1h-2zM15 14h2v1h-2zM18 14h1v1h-1zM22 14h4v1h-4zM30 14h1v1h-1zM33 14h1v1h-1zM5 15h1v1h-1zM7 15h1v1h-1zM9 15h1v1h-1zM11 15h3v1h-3zM15 15h1v1h-1zM17 15h2v1h-2zM20 15h1v1h-1zM22 15h2v1h-2zM25 15h1v1h-1zM28 15h1v1h-1zM30 15h3v1h-3zM5 16h1v1h-1zM11 16h2v1h-2zM18 16h5v1h-5zM26 16h1v1h-1zM29 16h1v1h-1zM34 16h2v1h-2zM3 17h1v1h-1zM5 17h1v1h-1zM8 17h2v1h-2zM11 17h2v1h-2zM14 17h2v1h-2zM23 17h1v1h-1zM25 17h1v1h-1zM30 17h2v1h-2zM34 17h1v1h-1zM3 18h2v1h-2zM7 18h2v1h-2zM10 18h1v1h-1zM12 18h1v1h-1zM14 18h1v1h-1zM17 18h1v1h-1zM19 18h1v1h-1zM21 18h5v1h-5zM27 18h3v1h-3zM33 18h1v1h-1zM7 19h1v1h-1zM9 19h3v1h-3zM14 19h1v1h-1zM19 19h2v1h-2zM22 19h1v1h-1zM26 19h3v1h-3zM31 19h1v1h-1zM34 19h1v1h-1zM4 20h5v1h-5zM10 20h2v1h-2zM13 20h1v1h-1zM15 20h4v1h-4zM21 20h2v1h-2zM26 20h1v1h-1zM29 20h1v1h-1zM32 20h1v1h-1zM34 20h2v1h-2zM4 21h4v1h-4zM9 21h2v1h-2zM12 21h2v1h-2zM16 21h4v1h-4zM21 21h1v1h-1zM25 21h1v1h-1zM32 21h1v1h-1zM34 21h1v1h-1zM3 22h1v1h-1zM6 22h1v1h-1zM8 22h1v1h-1zM13 22h1v1h-1zM15 22h2v1h-2zM18 22h1v1h-1zM24 22h3v1h-3zM28 22h1v1h-1zM30 22h2v1h-2zM33 22h1v1h-1zM3 23h2v1h-2zM8 23h6v1h-6zM15 23h1v1h-1zM17 23h2v1h-2zM20 23h1v1h-1zM23 23h1v1h-1zM25 23h1v1h-1zM27 23h2v1h-2zM30 23h2v1h-2zM34 23h1v1h-1zM3 24h2v1h-2zM8 24h1v1h-1zM10 24h1v1h-1zM18 24h2v1h-2zM22 24h3v1h-3zM26 24h1v1h-1zM29 24h1v1h-1zM32 24h1v1h-1zM34 24h2v1h-2zM3 25h1v1h-1zM6 25h1v1h-1zM8 25h2v1h-2zM11 25h1v1h-1zM13 25h3v1h-3zM20 25h2v1h-2zM24 25h2v1h-2zM27 25h6v1h-6zM34 25h1v1h-1zM3 26h1v1h-1zM5 26h3v1h-3zM10 26h2v1h-2zM14 26h1v1h-1zM17 26h1v1h-1zM19 26h1v1h-1zM21 26h1v1h-1zM24 26h3v1h-3zM28 26h1v1h-1zM31 26h3v1h-3zM3 27h1v1h-1zM5 27h7v1h-7zM14 27h1v1h-1zM20 27h2v1h-2zM23 27h1v1h-1zM25 27h7v1h-7zM35 27h1v1h-1zM11 28h1v1h-1zM15 28h4v1h-4zM20 28h1v1h-1zM22 28h4v1h-4zM27 28h1v1h-1zM31 28h1v1h-1zM33 28h1v1h-1zM35 28h1v1h-1zM3 29h7v1h-7zM11 29h1v1h-1zM13 29h1v1h-1zM16 29h4v1h-4zM23 29h5v1h-5zM29 29h1v1h-1zM31 29h2v1h-2zM34 29h1v1h-1zM3 30h1v1h-1zM9 30h1v1h-1zM13 30h1v1h-1zM15 30h2v1h-2zM24 30h1v1h-1zM27 30h1v1h-1zM31 30h4v1h-4zM3 31h1v1h-1zM5 31h3v1h-3zM9 31h1v1h-1zM11 31h1v1h-1zM15 31h1v1h-1zM17 31h4v1h-4zM25 31h1v1h-1zM27 31h5v1h-5zM34 31h1v1h-1zM3 32h1v1h-1zM5 32h3v1h-3zM9 32h1v1h-1zM11 32h1v1h-1zM19 32h5v1h-5zM26 32h1v1h-1zM28 32h1v1h-1zM30 32h2v1h-2zM33 32h3v1h-3zM3 33h1v1h-1zM5 33h3v1h-3zM9 33h1v1h-1zM11 33h2v1h-2zM14 33h2v1h-2zM18 33h2v1h-2zM21 33h1v1h-1zM25 33h1v1h-1zM27 33h3v1h-3zM32 33h2v1h-2zM3 34h1v1h-1zM9 34h1v1h-1zM11 34h2v1h-2zM14 34h1v1h-1zM17 34h1v1h-1zM19 34h1v1h-1zM23 34h4v1h-4zM30 34h4v1h-4zM3 35h7v1h-7zM11 35h4v1h-4zM20 35h1v1h-1zM22 35h1v1h-1zM25 35h3v1h-3zM30 35h1v1h-1zM32 35h1v1h-1zM34 35h1v1h-1z"/>
+              </svg>
+              <div class="qr-label">iPhone / iPad · Acceso Directo</div>
+              <div class="qr-domain">carnivalcamps.github.io/etolapp</div>
+              <button type="button" class="btn-mini" data-copy-official="ios">Copiar enlace iOS</button>
+            </div>
+          </div>
+          <p class="security-caption">
+            🔒 Códigos QR estáticos generados localmente (sin servidores externos). Al apuntar tu cámara, verifica siempre que la vista previa muestre <strong>play.google.com</strong> o <strong>carnivalcamps.github.io</strong>.
+          </p>
         </div>
 
         <div class="card-actions">
           <div id="etolapp-cta-grid" style="display:grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap:10px;">
-            <a class="btn-play" href="https://play.google.com/store/apps/details?id=com.etolapp.app" target="_blank" rel="noopener">
+            <a class="btn-play" href="https://play.google.com/store/apps/details?id=com.etolapp.app" target="_blank" rel="noopener noreferrer">
               Descargar en Google Play
             </a>
             <a id="etolapp-web-cta" class="btn-play" style="background:transparent; color:var(--ink); border:1.5px solid var(--border);" href="/etolapp/">
-              Versión iPhone (iOS) / PC
+              Abrir App Web (iPhone / PC)
             </a>
           </div>
           <div class="meta-links">
-            <a href="https://carnivalcamps.github.io/etolapp-privacy/">Política de privacidad</a>
+            <a href="https://carnivalcamps.github.io/etolapp-privacy/" rel="noopener noreferrer">Política de privacidad</a>
             <a href="/eliminar-cuenta.html">Eliminar cuenta o datos en la nube</a>
           </div>
         </div>
@@ -511,7 +664,7 @@
         </div>
 
         <div class="card-actions">
-          <a class="btn-play" href="https://play.google.com/store/apps/details?id=com.tradetracker.p2p" target="_blank" rel="noopener">
+          <a class="btn-play" href="https://play.google.com/store/apps/details?id=com.tradetracker.p2p" target="_blank" rel="noopener noreferrer">
             Descargar en Google Play
           </a>
           <div class="meta-links">
@@ -538,19 +691,13 @@
     <div class="container footer-inner">
       <span>© 2026 Carnival Camps · Todos los derechos reservados.</span>
       <div class="footer-links">
-        <a href="https://carnivalcamps.github.io/etolapp-privacy/">Privacidad</a>
+        <a href="https://carnivalcamps.github.io/etolapp-privacy/" rel="noopener noreferrer">Privacidad</a>
         <a href="/eliminar-cuenta.html">Eliminación de datos</a>
         <a href="/app-ads.txt">app-ads.txt</a>
         <a href="mailto:carnivalcamps@gmail.com">carnivalcamps@gmail.com</a>
       </div>
     </div>
   </footer>
-  <script>
-    // On Android phones/tablets, hide the iOS/PC Web companion button so Android users always install the native Google Play app.
-    if (/Android/i.test(navigator.userAgent || '')) {
-      var webBtn = document.getElementById('etolapp-web-cta');
-      if (webBtn) webBtn.style.display = 'none';
-    }
-  </script>
+  <script src="./landing.js"></script>
 </body>
 </html>

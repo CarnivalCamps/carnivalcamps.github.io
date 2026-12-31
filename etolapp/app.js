@@ -105,10 +105,19 @@ window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () 
   if (state.theme === 'system') applyTheme('system');
 });
 
-const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
-const isAndroid = /Android/i.test(navigator.userAgent || '');
+const ua = navigator.userAgent || '';
+const isIOS = (/iPad|iPhone|iPod/.test(ua) && !window.MSStream) ||
+  (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const isAndroid = /Android/i.test(ua);
+const isInAppSocialBrowser = /Instagram|FBAN|FBAV|TikTok|Bytedance|Line\//i.test(ua);
 const FREE_WEB_MAX_QUOTES = 3;
 const FREE_WEB_MAX_ORDERS = 2;
+
+// Frozen immutable official URLs — never read or overridden from URL query strings
+const OFFICIAL_URLS = Object.freeze({
+  play: 'https://play.google.com/store/apps/details?id=com.etolapp.app',
+  ios: 'https://carnivalcamps.github.io/etolapp/?instalar=ios',
+});
 
 // Anti-evasion lock: Android phones/tablets are directed to the native Google Play app
 if (isAndroid) {
@@ -119,9 +128,84 @@ if (isAndroid) {
 }
 
 const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
-if (isIOS && !isStandalone && !sessionStorage.getItem('hide_ios_banner')) {
-  document.getElementById('ios-install-banner').style.display = 'block';
+const mobileQrModal = document.getElementById('mobile-qr-modal');
+const iosGuideModal = document.getElementById('ios-guide-modal');
+
+function openIosGuideModal() {
+  if (!iosGuideModal) return;
+  const warn = document.getElementById('ios-inapp-warning');
+  if (warn) warn.style.display = isInAppSocialBrowser ? 'flex' : 'none';
+  iosGuideModal.classList.add('open');
 }
+
+if (isIOS && !isStandalone) {
+  const iosBtn = document.getElementById('btn-open-ios-guide');
+  if (iosBtn) iosBtn.style.display = 'inline-flex';
+  if (!sessionStorage.getItem('hide_ios_banner')) {
+    const banner = document.getElementById('ios-install-banner');
+    if (banner) banner.style.display = 'block';
+  }
+} else if (!isIOS && !isAndroid) {
+  // Desktop / PC visitor: show prominent QR bridge to take Etolapp to their mobile phone
+  const qrBtn = document.getElementById('btn-open-mobile-qr');
+  if (qrBtn) qrBtn.style.display = 'inline-flex';
+}
+
+// Strict exact-match boolean check for ?instalar=ios (never injects or redirects to query values)
+if (new URLSearchParams(window.location.search).get('instalar') === 'ios' && !isAndroid && !isStandalone) {
+  openIosGuideModal();
+}
+
+document.getElementById('btn-open-ios-guide')?.addEventListener('click', openIosGuideModal);
+document.getElementById('btn-banner-ios-steps')?.addEventListener('click', openIosGuideModal);
+document.getElementById('close-ios-guide-modal')?.addEventListener('click', () => iosGuideModal?.classList.remove('open'));
+document.getElementById('done-ios-guide-btn')?.addEventListener('click', () => iosGuideModal?.classList.remove('open'));
+
+document.getElementById('btn-open-mobile-qr')?.addEventListener('click', () => mobileQrModal?.classList.add('open'));
+document.getElementById('close-mobile-qr-modal')?.addEventListener('click', () => mobileQrModal?.classList.remove('open'));
+
+[mobileQrModal, iosGuideModal].forEach((modal) => {
+  modal?.addEventListener('click', (e) => {
+    if (e.target === modal) modal.classList.remove('open');
+  });
+});
+
+document.querySelectorAll('[data-copy-link]').forEach((btn) => {
+  btn.addEventListener('click', async () => {
+    const url = btn.getAttribute('data-copy-link') === 'play' ? OFFICIAL_URLS.play : OFFICIAL_URLS.ios;
+    try {
+      await navigator.clipboard.writeText(url);
+      toast('Enlace oficial copiado al portapapeles');
+    } catch (_) {
+      toast(url);
+    }
+  });
+});
+
+document.getElementById('btn-send-links-wa')?.addEventListener('click', () => {
+  const msg = `*Etolapp · Taller e Impresión 3D*\n• App Android (Google Play): ${OFFICIAL_URLS.play}\n• Acceso directo iPhone / iPad (iOS): ${OFFICIAL_URLS.ios}`;
+  window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank', 'noopener,noreferrer');
+});
+
+// Desktop PWA shortcut prompt (Chrome / Edge on Windows & macOS)
+let deferredInstallPrompt = null;
+window.addEventListener('beforeinstallprompt', (e) => {
+  if (isAndroid) return;
+  e.preventDefault();
+  deferredInstallPrompt = e;
+  const pcBtn = document.getElementById('btn-install-pc');
+  if (pcBtn && !isStandalone) pcBtn.style.display = 'inline-flex';
+});
+
+document.getElementById('btn-install-pc')?.addEventListener('click', async () => {
+  if (!deferredInstallPrompt) return;
+  deferredInstallPrompt.prompt();
+  await deferredInstallPrompt.userChoice.catch(() => {});
+  deferredInstallPrompt = null;
+  const pcBtn = document.getElementById('btn-install-pc');
+  if (pcBtn) pcBtn.style.display = 'none';
+});
+
 document.getElementById('close-ios-banner')?.addEventListener('click', () => {
   sessionStorage.setItem('hide_ios_banner', '1');
   document.getElementById('ios-install-banner').style.display = 'none';
@@ -235,6 +319,29 @@ function computeCalculation() {
   };
 }
 
+function computeVolumeTiers(r) {
+  const basePieces = Math.max(1, r.pieces);
+  const nonLabor = Math.max(0, r.totalCost - r.laborCost);
+  const varUnit = nonLabor / basePieces;
+  const baseUnitLabor = r.laborCost / basePieces;
+  const targets = [12, 50, 100].filter((q) => q > basePieces);
+  let prevPrice = r.unitPrice;
+  return targets.map((qty) => {
+    const plate = Math.max(basePieces, 8);
+    const plates = Math.max(1, Math.ceil(qty / plate));
+    const setupUnit = (r.laborCost * 0.5 * plates) / qty;
+    const laborUnit = Math.min(baseUnitLabor, baseUnitLabor * 0.5 + setupUnit);
+    const unitCostAtQ = varUnit + laborUnit;
+    const retention = qty >= 100 ? 0.62 : qty >= 50 ? 0.72 : 0.86;
+    const effMarkup = r.markupPct * retention;
+    const rawUnit = unitCostAtQ * (1 + effMarkup / 100);
+    const unitPrice = Math.min(prevPrice, Math.max(unitCostAtQ, rawUnit));
+    prevPrice = unitPrice;
+    const disc = r.unitPrice > 0 && unitPrice < r.unitPrice ? Math.floor(((r.unitPrice - unitPrice) / r.unitPrice) * 100) : 0;
+    return { qty, unitPrice, totalPrice: unitPrice * qty, disc };
+  });
+}
+
 function renderCalculation() {
   const r = computeCalculation();
   document.getElementById('res-unit-price').textContent = fmtMoney(r.currency, r.unitPrice);
@@ -271,6 +378,23 @@ function renderCalculation() {
       </div>
     `;
   }).join('');
+
+  const volWrap = document.getElementById('res-volume-tiers');
+  if (volWrap) {
+    const tiers = computeVolumeTiers(r);
+    if (!tiers.length) {
+      volWrap.style.display = 'none';
+    } else {
+      volWrap.style.display = 'grid';
+      volWrap.innerHTML = `<div style="font-size:0.76rem; font-weight:700; text-transform:uppercase; color:var(--petrol);">Escalas mayoristas sugeridas</div>` +
+        tiers.map((t) => `
+          <div class="volume-tier-row">
+            <span><strong>${t.qty} uds</strong> ${t.disc > 0 ? `<span style="color:var(--emerald);">(-${t.disc}%)</span>` : ''}</span>
+            <span><strong>${fmtMoney(r.currency, t.unitPrice)}</strong> c/u · ${fmtMoney(r.currency, t.totalPrice)}</span>
+          </div>
+        `).join('');
+    }
+  }
 }
 
 function renderProfitChips() {
@@ -289,9 +413,9 @@ function renderExtras() {
   const filWrap = document.getElementById('extra-filaments-list');
   filWrap.innerHTML = state.extraFilaments.map((f, idx) => `
     <div class="extra-item">
-      <input type="text" placeholder="Color / Material" value="${f.name}" data-ef-idx="${idx}" data-ef-field="name" />
-      <input type="number" step="0.1" placeholder="Gramos + purga" value="${f.grams}" data-ef-idx="${idx}" data-ef-field="grams" />
-      <input type="number" step="0.01" placeholder="Costo/kg" value="${f.pricePer1000}" data-ef-idx="${idx}" data-ef-field="pricePer1000" />
+      <input type="text" placeholder="Color / Material" value="${escapeHtml(f.name)}" data-ef-idx="${idx}" data-ef-field="name" />
+      <input type="number" step="0.1" placeholder="Gramos + purga" value="${escapeHtml(f.grams)}" data-ef-idx="${idx}" data-ef-field="grams" />
+      <input type="number" step="0.01" placeholder="Costo/kg" value="${escapeHtml(f.pricePer1000)}" data-ef-idx="${idx}" data-ef-field="pricePer1000" />
       <button type="button" class="icon-btn" data-ef-del="${idx}">✕</button>
     </div>
   `).join('');
@@ -313,9 +437,9 @@ function renderExtras() {
   const accWrap = document.getElementById('extra-accessories-list');
   accWrap.innerHTML = state.extraAccessories.map((a, idx) => `
     <div class="extra-item">
-      <input type="text" placeholder="Argolla / Imán / Caja" value="${a.name}" data-ea-idx="${idx}" data-ea-field="name" />
-      <input type="number" step="1" placeholder="Cantidad" value="${a.quantity}" data-ea-idx="${idx}" data-ea-field="quantity" />
-      <input type="number" step="0.01" placeholder="Costo unit." value="${a.unitCost}" data-ea-idx="${idx}" data-ea-field="unitCost" />
+      <input type="text" placeholder="Argolla / Imán / Caja" value="${escapeHtml(a.name)}" data-ea-idx="${idx}" data-ea-field="name" />
+      <input type="number" step="1" placeholder="Cantidad" value="${escapeHtml(a.quantity)}" data-ea-idx="${idx}" data-ea-field="quantity" />
+      <input type="number" step="0.01" placeholder="Costo unit." value="${escapeHtml(a.unitCost)}" data-ea-idx="${idx}" data-ea-field="unitCost" />
       <button type="button" class="icon-btn" data-ea-del="${idx}">✕</button>
     </div>
   `).join('');
@@ -592,7 +716,8 @@ function renderSpoolSelector() {
     const cost = parseFloat(m.purchaseCost) || 0;
     const per1000 = orig > 0 ? ((cost / orig) * 1000).toFixed(2) : '0';
     const label = [m.materialType, m.name, m.brand].filter(Boolean).join(' · ');
-    return `<option value="${per1000}" data-cur="${m.currency}">${escapeHtml(label)} (${m.currency} ${per1000}/kg)</option>`;
+    const safeCur = escapeHtml(m.currency || 'BOB');
+    return `<option value="${escapeHtml(per1000)}" data-cur="${safeCur}">${escapeHtml(label)} (${safeCur} ${escapeHtml(per1000)}/kg)</option>`;
   }).join('');
 }
 
@@ -642,7 +767,8 @@ function renderModels() {
     const cur = item.result_currencyCode || item.input_currencyCode || 'BOB';
     const unitPrice = fmtMoney(cur, item.result_unitPrice);
     const unitCost = fmtMoney(cur, item.result_unitCost);
-    const thumbUrl = state.thumbnails.get(item.id);
+    const rawThumb = state.thumbnails.get(item.id);
+    const thumbUrl = typeof rawThumb === 'string' && rawThumb.startsWith('blob:') ? rawThumb : null;
     const stock = stockByModel.get(item.id) || 0;
     const stockBadge = stock > 0
       ? `<span class="badge ok">${stock} disp.</span>`
@@ -714,13 +840,13 @@ function renderWorkshop() {
     container.innerHTML = mats.map((m) => {
       const rem = Math.max(0, Math.round(matDelta.get(m.id) ?? (parseFloat(m.originalAmount) || 0)));
       const low = rem <= (parseFloat(m.lowStock) || 150);
-      const color = m.colorHex && m.colorHex.startsWith('#') ? m.colorHex : '#57534A';
+      const color = /^#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?$/.test(m.colorHex || '') ? m.colorHex : '#57534A';
       return `
         <div class="row-item">
           <div>
             <span class="spool-dot" style="background:${color}"></span>
             <strong>${escapeHtml([m.materialType, m.name].filter(Boolean).join(' · '))}</strong>
-            <div style="font-size:0.82rem; color:var(--ink-soft);">${escapeHtml(m.brand || 'Taller')} · Costo: ${m.currency} ${m.purchaseCost}</div>
+            <div style="font-size:0.82rem; color:var(--ink-soft);">${escapeHtml(m.brand || 'Taller')} · Costo: ${escapeHtml(m.currency)} ${escapeHtml(m.purchaseCost)}</div>
           </div>
           <span class="badge ${low ? 'warn' : 'ok'}">${rem} ${escapeHtml(m.unit || 'g')}</span>
         </div>
@@ -740,7 +866,7 @@ function renderWorkshop() {
       <div class="row-item">
         <div>
           <strong>${escapeHtml(p.name)}</strong>
-          ${p.salePrice ? `<div style="font-size:0.84rem; color:var(--ink-soft);">Precio venta: ${p.salePrice}</div>` : ''}
+          ${p.salePrice ? `<div style="font-size:0.84rem; color:var(--ink-soft);">Precio venta: ${escapeHtml(p.salePrice)}</div>` : ''}
         </div>
         <span class="badge ${stock > 0 ? 'ok' : ''}">${stock} ud.</span>
       </div>
@@ -869,7 +995,7 @@ async function loadMyWorkshops() {
             <strong>${escapeHtml(w.name || 'Mi Taller')}</strong>
             <div style="font-size:0.8rem; color:var(--ink-soft);">Rol: ${escapeHtml(role)} · ${(w.memberUids || []).length} miembro(s)</div>
           </div>
-          <button type="button" class="btn ${connected ? 'btn-outline' : 'btn-primary'}" data-connect-wid="${w.id}" data-connect-name="${escapeHtml(w.name || 'Taller')}" data-connect-role="${role}">
+          <button type="button" class="btn ${connected ? 'btn-outline' : 'btn-primary'}" data-connect-wid="${escapeHtml(w.id)}" data-connect-name="${escapeHtml(w.name || 'Taller')}" data-connect-role="${escapeHtml(role)}">
             ${connected ? 'Conectado ✓' : 'Conectar'}
           </button>
         </div>
