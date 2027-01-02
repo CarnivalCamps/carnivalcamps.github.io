@@ -63,6 +63,7 @@ const state = {
   draftPhotoDataUrl: null,
   draftPhotoBytes: null,
   editingPhotoModelId: null,
+  editingQuoteId: null,
   // Cloud synced state
   user: null,
   workshops: [],
@@ -118,10 +119,14 @@ window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () 
 const ua = navigator.userAgent || '';
 const isIOS = (/iPad|iPhone|iPod/.test(ua) && !window.MSStream) ||
   (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-const isAndroid = /Android/i.test(ua);
+const isAndroid = /Android/i.test(ua) || navigator.userAgentData?.platform === 'Android';
 const isInAppSocialBrowser = /Instagram|FBAN|FBAV|TikTok|Bytedance|Line\//i.test(ua);
 const FREE_WEB_MAX_QUOTES = 3;
 const FREE_WEB_MAX_ORDERS = 2;
+
+function isCloudProActive() {
+  return Boolean(state.user && state.linkedWorkshopId);
+}
 
 // Frozen immutable official URLs — never read or overridden from URL query strings
 const OFFICIAL_URLS = Object.freeze({
@@ -282,6 +287,16 @@ function currencyDigits(code) {
   return ['CLP', 'COP'].includes(code) ? 0 : 2;
 }
 
+function roundCeiling(val, digits) {
+  const factor = Math.pow(10, digits);
+  return Math.ceil(Math.max(0, Number(val) || 0) * factor - 1e-9) / factor;
+}
+
+function roundHalfUp(val, digits) {
+  const factor = Math.pow(10, digits);
+  return Math.round((Math.max(0, Number(val) || 0) + 1e-12) * factor) / factor;
+}
+
 function fmtMoney(currency, val) {
   const digits = currencyDigits(currency);
   return `${currency} ${Number(val || 0).toFixed(digits)}`;
@@ -348,8 +363,10 @@ function computeCalculation() {
 
   const totalCost = printBase + failureProvision + laborCost + postProcessingCost;
   const unitCost = totalCost / pieces;
-  const totalPrice = totalCost * (1 + markupPct / 100);
-  const unitPrice = totalPrice / pieces;
+  const targetPrice = totalCost * (1 + markupPct / 100);
+  // Exact PrintCostCalculator.kt parity: round selling unitPrice upward (CEILING) once so totalPrice == pieces * unitPrice
+  const unitPrice = roundCeiling(targetPrice / pieces, digits);
+  const totalPrice = roundHalfUp(unitPrice * pieces, digits);
   const estimatedProfit = totalPrice - totalCost;
 
   return {
@@ -394,14 +411,36 @@ function computeVolumeTiers(r) {
     const setupUnit = (r.laborCost * 0.5 * plates) / qty;
     const laborUnit = Math.min(baseUnitLabor, baseUnitLabor * 0.5 + setupUnit);
     const unitCostAtQ = varUnit + laborUnit;
-    const retention = qty >= 100 ? 0.62 : qty >= 50 ? 0.72 : 0.86;
+    const retention = qty >= 100 ? 0.62 : qty >= 50 ? 0.72 : qty >= 25 ? 0.80 : qty >= 10 ? 0.86 : 0.92;
     const effMarkup = r.markupPct * retention;
     const rawUnit = unitCostAtQ * (1 + effMarkup / 100);
-    const unitPrice = Math.min(prevPrice, Math.max(unitCostAtQ, rawUnit));
+    const minSafeUnit = roundCeiling(unitCostAtQ, r.digits);
+    const unitPrice = Math.min(prevPrice, Math.max(minSafeUnit, roundHalfUp(rawUnit, r.digits)));
     prevPrice = unitPrice;
-    const disc = r.unitPrice > 0 && unitPrice < r.unitPrice ? Math.floor(((r.unitPrice - unitPrice) / r.unitPrice) * 100) : 0;
-    return { qty, unitPrice, totalPrice: unitPrice * qty, disc };
+    const totalPrice = roundHalfUp(unitPrice * qty, r.digits);
+    const disc = r.unitPrice > 0 && unitPrice < r.unitPrice
+      ? Math.min(90, Math.max(0, Math.floor(((r.unitPrice - unitPrice) / r.unitPrice) * 100 + 1e-9)))
+      : 0;
+    return { qty, unitPrice, totalPrice, disc };
   });
+}
+
+function formatWholesaleWhatsAppTable(itemName, r, tiers) {
+  const cleanName = (itemName || '').trim() || 'Impresión 3D';
+  const shop = (state.business.name || state.linkedWorkshopName || '').trim();
+  const headerShop = shop ? ` · ${shop}` : '';
+  const baseLabel = r.pieces === 1 ? '1 ud' : `${r.pieces} uds`;
+  const lines = [
+    `*COTIZACIÓN POR VOLUMEN${headerShop}*`,
+    `Pieza: *${cleanName}*`,
+    '',
+    `• *${baseLabel}:* ${fmtMoney(r.currency, r.unitPrice)} c/u (Total: ${fmtMoney(r.currency, r.totalPrice)})`
+  ];
+  tiers.forEach((t) => {
+    const saveTag = t.disc > 0 ? ` _(-${t.disc}%)_` : '';
+    lines.push(`• *${t.qty} uds:* ${fmtMoney(r.currency, t.unitPrice)} c/u${saveTag} → Total: *${fmtMoney(r.currency, t.totalPrice)}*`);
+  });
+  return lines.join('\n');
 }
 
 function renderCalculation() {
@@ -444,17 +483,61 @@ function renderCalculation() {
   const volWrap = document.getElementById('res-volume-tiers');
   if (volWrap) {
     const tiers = computeVolumeTiers(r);
+    const proUnlocked = isCloudProActive();
     if (!tiers.length) {
       volWrap.style.display = 'none';
     } else {
       volWrap.style.display = 'grid';
-      volWrap.innerHTML = `<div style="font-size:0.76rem; font-weight:700; text-transform:uppercase; color:var(--petrol);">Escalas mayoristas sugeridas</div>` +
-        tiers.map((t) => `
-          <div class="volume-tier-row">
-            <span><strong>${t.qty} uds</strong> ${t.disc > 0 ? `<span style="color:var(--emerald);">(-${t.disc}%)</span>` : ''}</span>
-            <span><strong>${fmtMoney(r.currency, t.unitPrice)}</strong> c/u · ${fmtMoney(r.currency, t.totalPrice)}</span>
-          </div>
-        `).join('');
+      const headBadge = proUnlocked
+        ? `<span class="badge ok">PRO</span>`
+        : `<span class="badge warn">1ª GRATIS · PRO</span>`;
+      volWrap.innerHTML = `
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+          <span style="font-size:0.76rem; font-weight:700; text-transform:uppercase; color:var(--petrol);">Escalas mayoristas sugeridas</span>
+          ${headBadge}
+        </div>` +
+        tiers.map((t, idx) => {
+          const locked = !proUnlocked && idx > 0;
+          if (locked) {
+            return `
+              <div class="volume-tier-row">
+                <span><strong>${t.qty} uds</strong> ${t.disc > 0 ? `<span style="color:var(--emerald);">(-${t.disc}%)</span>` : ''}</span>
+                <button type="button" class="volume-lock-btn" data-unlock-volume-pro="1">PRO 🔒 · Ver precio</button>
+              </div>
+            `;
+          }
+          return `
+            <div class="volume-tier-row">
+              <span><strong>${t.qty} uds</strong> ${t.disc > 0 ? `<span style="color:var(--emerald);">(-${t.disc}%)</span>` : ''}</span>
+              <span><strong>${fmtMoney(r.currency, t.unitPrice)}</strong> c/u · ${fmtMoney(r.currency, t.totalPrice)}</span>
+            </div>
+          `;
+        }).join('') +
+        `<div style="margin-top:4px;">
+          <button type="button" class="chip" id="btn-share-volume-wa" style="width:100%; justify-content:center; text-align:center; border-color:var(--petrol); color:var(--petrol);">
+            ${proUnlocked ? 'Enviar tabla mayorista por WhatsApp' : '🔒 Enviar tabla mayorista por WhatsApp (Taller Pro)'}
+          </button>
+        </div>`;
+
+      volWrap.querySelectorAll('[data-unlock-volume-pro]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          toast('Conecta tu Taller EtolApp Pro en la nube para desbloquear todas las escalas mayoristas');
+          switchTab('tab-cloud', 'Taller en la Nube');
+        });
+      });
+      document.getElementById('btn-share-volume-wa')?.addEventListener('click', async () => {
+        if (!isCloudProActive()) {
+          toast('Conecta tu Taller EtolApp Pro en la nube para enviar tablas mayoristas ilimitadas');
+          switchTab('tab-cloud', 'Taller en la Nube');
+          return;
+        }
+        const name = document.getElementById('c-name').value.trim() || 'Pieza impresa en 3D';
+        const text = formatWholesaleWhatsAppTable(name, r, tiers);
+        if (navigator.share) {
+          try { await navigator.share({ title: `Mayorista ${name}`, text }); return; } catch (_) {}
+        }
+        window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
+      });
     }
   }
 }
@@ -722,24 +805,116 @@ async function saveOrRemoveModelThumbnail(quoteId, dataUrl, jpegBytes) {
   }
 }
 
+function renderEditingQuoteBanner() {
+  const bar = document.getElementById('editing-quote-bar');
+  const lbl = document.getElementById('editing-quote-label');
+  const saveBtn = document.getElementById('btn-save-quote');
+  if (!bar || !saveBtn) return;
+  if (state.editingQuoteId) {
+    const existing = getAllQuotes().find((q) => q.id === state.editingQuoteId);
+    bar.style.display = 'flex';
+    if (lbl) lbl.textContent = `Editando: «${existing?.name || 'Modelo guardado'}»`;
+    saveBtn.textContent = 'Actualizar modelo';
+  } else {
+    bar.style.display = 'none';
+    saveBtn.textContent = 'Guardar modelo';
+  }
+}
+
+function clearEditingQuote() {
+  state.editingQuoteId = null;
+  renderEditingQuoteBanner();
+}
+
+document.getElementById('btn-cancel-edit-quote')?.addEventListener('click', () => {
+  clearEditingQuote();
+  document.getElementById('c-name').value = '';
+  state.draftPhotoDataUrl = null;
+  state.draftPhotoBytes = null;
+  renderCalcPhotoPreview();
+  toast('Listo para un nuevo cálculo');
+});
+
+function loadModelIntoCalculator(item) {
+  if (!item) return;
+  state.editingQuoteId = state.linkedRole === 'seller' ? null : item.id;
+  const tech = item.input_technology === 'SLA' ? 'SLA' : 'FDM';
+  state.technology = tech;
+  document.querySelectorAll('[data-tech]').forEach((b) => b.classList.toggle('active', b.dataset.tech === tech));
+  document.getElementById('lbl-material-qty').textContent = tech === 'SLA' ? 'Resina del lote (ml)' : 'Filamento del lote (g)';
+  document.getElementById('lbl-material-price').textContent = tech === 'SLA' ? 'Costo por litro (1000 ml)' : 'Costo por kg (1000 g)';
+
+  document.getElementById('c-name').value = item.name || '';
+  document.getElementById('c-pieces').value = item.input_pieces || 1;
+  const curSel = document.getElementById('c-currency');
+  if (item.input_currencyCode && Array.from(curSel.options).some((o) => o.value === item.input_currencyCode)) {
+    curSel.value = item.input_currencyCode;
+  }
+  document.getElementById('c-grams').value = item.input_materialQuantity ?? 0;
+  document.getElementById('c-mat-price').value = item.input_materialPricePer1000 ?? 0;
+  const totalMins = Math.max(0, parseInt(item.input_printMinutes, 10) || 0);
+  document.getElementById('c-hours').value = Math.floor(totalMins / 60);
+  document.getElementById('c-mins').value = totalMins % 60;
+  document.getElementById('c-watts').value = item.input_powerWatts ?? 0;
+  document.getElementById('c-kwh').value = item.input_electricityPerKwh ?? 0;
+  document.getElementById('c-machine').value = item.input_machineCostPerHour ?? 0;
+  document.getElementById('c-fail').value = item.input_failureProvisionPercent ?? 0;
+  document.getElementById('c-labor-min').value = item.input_laborMinutes ?? 0;
+  document.getElementById('c-labor-rate').value = item.input_laborCostPerHour ?? 0;
+  document.getElementById('c-post').value = item.input_postProcessingCost ?? 0;
+
+  state.profitMode = 'markup';
+  document.querySelectorAll('[data-profit-mode]').forEach((b) => b.classList.toggle('active', b.dataset.profitMode === 'markup'));
+  document.getElementById('lbl-profit-input').textContent = 'Recargo sobre el costo (%)';
+  document.getElementById('c-profit-val').value = item.input_markupPercent ?? 100;
+
+  try {
+    const parsedFil = typeof item.input_extraFilaments === 'string' ? JSON.parse(item.input_extraFilaments) : item.input_extraFilaments;
+    state.extraFilaments = Array.isArray(parsedFil) ? parsedFil.map((f) => ({ ...f })) : [];
+  } catch (_) { state.extraFilaments = []; }
+
+  try {
+    const parsedAcc = typeof item.input_extraAccessories === 'string' ? JSON.parse(item.input_extraAccessories) : item.input_extraAccessories;
+    state.extraAccessories = Array.isArray(parsedAcc) ? parsedAcc.map((a) => ({ ...a })) : [];
+  } catch (_) { state.extraAccessories = []; }
+
+  const existingThumb = getModelThumbUrl(item.id);
+  state.draftPhotoDataUrl = existingThumb;
+  state.draftPhotoBytes = null;
+
+  renderProfitChips();
+  renderExtras();
+  renderCalcPhotoPreview();
+  renderEditingQuoteBanner();
+  renderCalculation();
+  switchTab('tab-calc', 'Calcula tu impresión');
+  toast(`Modelo «${item.name}» cargado en la calculadora`);
+}
+
 document.getElementById('btn-save-quote').addEventListener('click', async () => {
-  const hasCloudWorkshop = Boolean(state.user && state.linkedWorkshopId);
-  if (!hasCloudWorkshop && state.localQuotes.length >= FREE_WEB_MAX_QUOTES) {
-    toast(`Límite gratuito Web alcanzado (${FREE_WEB_MAX_QUOTES} modelos). Conecta tu Taller Pro en la nube.`);
+  if (state.linkedRole === 'seller') {
+    toast('El rol Vendedor de feria no puede crear ni modificar modelos');
+    return;
+  }
+  const hasCloudWorkshop = isCloudProActive();
+  const existingQuote = state.editingQuoteId ? getAllQuotes().find((q) => q.id === state.editingQuoteId) : null;
+  if (!existingQuote && !hasCloudWorkshop && state.localQuotes.length >= FREE_WEB_MAX_QUOTES) {
+    toast(`Límite gratuito Web alcanzado (${FREE_WEB_MAX_QUOTES} modelos). Elimina uno o conecta tu Taller Pro en la nube.`);
     switchTab('tab-cloud', 'Taller en la Nube');
     return;
   }
   const name = document.getElementById('c-name').value.trim() || 'Pieza sin nombre';
   const r = computeCalculation();
   const now = Date.now();
-  const id = crypto.randomUUID();
+  const id = existingQuote ? existingQuote.id : crypto.randomUUID();
+  const createdAt = existingQuote ? (existingQuote.createdAt || now) : now;
 
   const rowValues = {
     id,
     name,
-    createdAt: now,
+    createdAt,
     updatedAt: now,
-    categoryId: null,
+    categoryId: existingQuote?.categoryId ?? null,
     input_technology: state.technology,
     input_currencyCode: r.currency,
     input_pieces: r.pieces,
@@ -775,12 +950,25 @@ document.getElementById('btn-save-quote').addEventListener('click', async () => 
 
   const capturedPhotoUrl = state.draftPhotoDataUrl;
   const capturedPhotoBytes = state.draftPhotoBytes;
-  if (capturedPhotoUrl) {
+  const hadExistingPhoto = Boolean(getModelThumbUrl(id));
+
+  if (capturedPhotoUrl && capturedPhotoUrl.startsWith('data:image/jpeg;base64,')) {
     state.localThumbnails[id] = capturedPhotoUrl;
+  } else if (!capturedPhotoUrl && existingQuote) {
+    delete state.localThumbnails[id];
+    state.thumbnails.delete(id);
   }
-  state.localQuotes.unshift(rowValues);
+
+  const existingLocalIdx = state.localQuotes.findIndex((q) => q.id === id);
+  if (existingLocalIdx >= 0) {
+    state.localQuotes[existingLocalIdx] = rowValues;
+  } else {
+    state.localQuotes.unshift(rowValues);
+  }
+
   state.draftPhotoDataUrl = null;
   state.draftPhotoBytes = null;
+  clearEditingQuote();
   renderCalcPhotoPreview();
   persistLocal();
   renderModels();
@@ -789,8 +977,12 @@ document.getElementById('btn-save-quote').addEventListener('click', async () => 
     const synced = await pushCloudRow('quotes', id, rowValues);
     if (capturedPhotoUrl && capturedPhotoBytes) {
       await saveOrRemoveModelThumbnail(id, capturedPhotoUrl, capturedPhotoBytes);
+    } else if (!capturedPhotoUrl && existingQuote && hadExistingPhoto) {
+      await saveOrRemoveModelThumbnail(id, null, null);
     }
-    toast(synced ? 'Modelo y foto guardados en la nube' : 'Modelo guardado en este dispositivo');
+    toast(synced
+      ? (existingQuote ? 'Modelo actualizado en la nube' : 'Modelo guardado en la nube')
+      : (existingQuote ? 'Modelo actualizado en este dispositivo' : 'Modelo guardado en este dispositivo'));
   } catch (e) {
     console.warn(e);
     toast('Modelo guardado localmente (pendiente de nube)');
@@ -804,15 +996,14 @@ function formatFolio(prefix, ts, id) {
   return `${prefix}-${year}-${suffix}`;
 }
 
-document.getElementById('btn-export-pdf').addEventListener('click', () => {
-  const name = document.getElementById('c-name').value.trim() || 'Pieza impresa en 3D';
-  const r = computeCalculation();
-  const folio = formatFolio('PRO', Date.now(), crypto.randomUUID());
+function printProformaDoc({ id, name, technology, currency, pieces, unitPrice, totalPrice, thumbUrl }) {
+  const folio = formatFolio('PRO', Date.now(), id || crypto.randomUUID());
   const workshopName = state.business.name.trim() || state.linkedWorkshopName || 'EtolApp · Taller 3D';
   const contact = state.business.contact.trim() || 'Proforma comercial de impresión 3D';
+  const whiteLabel = isCloudProActive();
 
-  const proformaThumbHtml = isSafeThumbUrl(state.draftPhotoDataUrl)
-    ? `<img src="${state.draftPhotoDataUrl}" alt="" style="width:56px; height:56px; object-fit:cover; border-radius:6px; border:1px solid #D5CEC0; margin-right:12px; vertical-align:middle;" />`
+  const proformaThumbHtml = isSafeThumbUrl(thumbUrl)
+    ? `<img src="${thumbUrl}" alt="" style="width:56px; height:56px; object-fit:cover; border-radius:6px; border:1px solid #D5CEC0; margin-right:12px; vertical-align:middle;" />`
     : '';
 
   document.getElementById('print-proforma').innerHTML = `
@@ -830,14 +1021,14 @@ document.getElementById('btn-export-pdf').addEventListener('click', () => {
       </div>
       <div style="text-align:right; border:1px solid #2B8A3E; padding:10px 16px; border-radius:8px;">
         <div style="font-size:10px; color:#8FD484; font-weight:700;">PROFORMA</div>
-        <div style="font-size:16px; font-family:monospace; font-weight:700;">${folio}</div>
-        <div style="font-size:10px; color:#B2ACA0;">MONEDA: ${r.currency}</div>
+        <div style="font-size:16px; font-family:monospace; font-weight:700;">${escapeHtml(folio)}</div>
+        <div style="font-size:10px; color:#B2ACA0;">MONEDA: ${escapeHtml(currency)}</div>
       </div>
     </div>
     <table class="pdf-table">
       <thead>
         <tr>
-          <th>ARTÍCULO / PIEZA (${state.technology})</th>
+          <th>ARTÍCULO / PIEZA (${escapeHtml(technology || 'FDM')})</th>
           <th>CANT.</th>
           <th>PRECIO UNIT.</th>
           <th>SUBTOTAL</th>
@@ -846,36 +1037,62 @@ document.getElementById('btn-export-pdf').addEventListener('click', () => {
       <tbody>
         <tr>
           <td>${proformaThumbHtml}<strong>${escapeHtml(name)}</strong></td>
-          <td>${r.pieces}</td>
-          <td>${fmtMoney(r.currency, r.unitPrice)}</td>
-          <td><strong>${fmtMoney(r.currency, r.totalPrice)}</strong></td>
+          <td>${Number(pieces) || 1}</td>
+          <td>${fmtMoney(currency, unitPrice)}</td>
+          <td><strong>${fmtMoney(currency, totalPrice)}</strong></td>
         </tr>
       </tbody>
     </table>
     <div class="pdf-total-box">
       <span>TOTAL ESTIMADO</span>
-      <span style="color:#D94E1F;">${fmtMoney(r.currency, r.totalPrice)}</span>
+      <span style="color:#D94E1F;">${fmtMoney(currency, totalPrice)}</span>
     </div>
     <div class="pdf-footer">
       <span>Proforma comercial — No constituye factura fiscal</span>
-      <strong>Generado con EtolApp · Carnival Camps</strong>
+      <strong>${whiteLabel ? escapeHtml(workshopName) : 'Generado con EtolApp · Carnival Camps'}</strong>
     </div>
   `;
   window.print();
-});
+}
 
-document.getElementById('btn-share-wa').addEventListener('click', async () => {
-  const name = document.getElementById('c-name').value.trim() || 'Pieza impresa en 3D';
-  const r = computeCalculation();
+async function shareQuoteViaWhatsApp({ name, currency, pieces, unitPrice, totalPrice }) {
   const workshopName = state.business.name.trim() || state.linkedWorkshopName || 'Mi Taller 3D';
-  const text = `*Cotización — ${workshopName}*\n• Pieza: *${name}*\n• Cantidad: ${r.pieces} ${r.pieces === 1 ? 'pieza' : 'piezas'}\n• Precio unitario: *${fmtMoney(r.currency, r.unitPrice)}*\n• Total: *${fmtMoney(r.currency, r.totalPrice)}*`;
+  const pcs = Number(pieces) || 1;
+  const text = `*Cotización — ${workshopName}*\n• Pieza: *${name}*\n• Cantidad: ${pcs} ${pcs === 1 ? 'pieza' : 'piezas'}\n• Precio unitario: *${fmtMoney(currency, unitPrice)}*\n• Total: *${fmtMoney(currency, totalPrice)}*`;
   if (navigator.share) {
     try {
       await navigator.share({ title: `Cotización ${name}`, text });
       return;
     } catch (_) {}
   }
-  window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
+  window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
+}
+
+document.getElementById('btn-export-pdf').addEventListener('click', () => {
+  const name = document.getElementById('c-name').value.trim() || 'Pieza impresa en 3D';
+  const r = computeCalculation();
+  printProformaDoc({
+    id: state.editingQuoteId,
+    name,
+    technology: state.technology,
+    currency: r.currency,
+    pieces: r.pieces,
+    unitPrice: r.unitPrice,
+    totalPrice: r.totalPrice,
+    thumbUrl: state.draftPhotoDataUrl
+  });
+});
+
+document.getElementById('btn-share-wa').addEventListener('click', () => {
+  const name = document.getElementById('c-name').value.trim() || 'Pieza impresa en 3D';
+  const r = computeCalculation();
+  shareQuoteViaWhatsApp({
+    name,
+    currency: r.currency,
+    pieces: r.pieces,
+    unitPrice: r.unitPrice,
+    totalPrice: r.totalPrice
+  });
 });
 
 /* ---------- Merged Data Helpers (Cloud + Local) ---------- */
@@ -906,9 +1123,34 @@ function computeStockMaps() {
   const prodDelta = new Map();
   getRowsOf('workshop_movements').forEach((m) => {
     const qty = parseFloat(m.quantity) || 0;
-    const signed = Number(m.incoming) === 1 ? qty : -qty;
+    const signed = (Number(m.incoming) === 1 || m.incoming === true) ? qty : -qty;
     if (m.kind === 'material') matDelta.set(m.itemId, (matDelta.get(m.itemId) || 0) + signed);
     if (m.kind === 'product') prodDelta.set(m.itemId, (prodDelta.get(m.itemId) || 0) + signed);
+  });
+
+  // Match Android WorkshopSnapshot.available(materialId) and availableProduct(productId) by subtracting active reservations
+  getRowsOf('order_stock_reservations').forEach((r) => {
+    const res = parseInt(r.reserved, 10) || 0;
+    if (r.productId && res > 0) {
+      prodDelta.set(r.productId, (prodDelta.get(r.productId) || 0) - res);
+    }
+  });
+  getRowsOf('workshop_batches').forEach((b) => {
+    try {
+      const req = typeof b.request === 'string' ? JSON.parse(b.request) : b.request;
+      const resProd = parseInt(b.reservedProducts, 10) || 0;
+      if (req?.productId && resProd > 0) {
+        prodDelta.set(req.productId, (prodDelta.get(req.productId) || 0) - resProd);
+      }
+      if (b.status === 'running' && Array.isArray(req?.consumptions)) {
+        req.consumptions.forEach((c) => {
+          const q = parseFloat(c.quantity) || 0;
+          if (c.materialId && q > 0) {
+            matDelta.set(c.materialId, (matDelta.get(c.materialId) || 0) - q);
+          }
+        });
+      }
+    } catch (_) {}
   });
   return { matDelta, prodDelta };
 }
@@ -991,6 +1233,16 @@ function renderModels() {
            ${thumbUrl ? `<button type="button" class="thumb-mini-btn" data-clear-model-photo="${escapeHtml(item.id)}" title="Quitar foto">✕</button>` : ''}
          </div>`;
 
+    const canManageModels = !hideCosts && state.linkedRole !== 'seller';
+    const cardActions = `
+      <div class="model-actions-row">
+        ${canManageModels ? `<button type="button" class="chip" data-load-model="${escapeHtml(item.id)}">✏️ Editar</button>` : ''}
+        <button type="button" class="chip" data-pdf-model="${escapeHtml(item.id)}">📄 PDF</button>
+        <button type="button" class="chip" data-wa-model="${escapeHtml(item.id)}">WhatsApp</button>
+        ${canManageModels ? `<button type="button" class="chip danger" data-del-model="${escapeHtml(item.id)}" title="Eliminar modelo">🗑</button>` : ''}
+      </div>
+    `;
+
     return `
       <article class="model-card">
         <div class="model-card-thumb-wrap">
@@ -1007,10 +1259,73 @@ function renderModels() {
           <div class="model-name">${escapeHtml(item.name)}</div>
           <div class="model-price">${unitPrice}</div>
           ${hideCosts ? '' : `<div style="font-size:0.8rem; color:var(--ink-soft);">Costo unit.: ${unitCost} · ${item.input_materialQuantity || 0} g</div>`}
+          ${cardActions}
         </div>
       </article>
     `;
   }).join('');
+
+  grid.querySelectorAll('[data-load-model]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const target = getAllQuotes().find((m) => m.id === btn.getAttribute('data-load-model'));
+      if (target) loadModelIntoCalculator(target);
+    });
+  });
+
+  grid.querySelectorAll('[data-pdf-model]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const m = getAllQuotes().find((x) => x.id === btn.getAttribute('data-pdf-model'));
+      if (!m) return;
+      const cur = m.result_currencyCode || m.input_currencyCode || 'BOB';
+      printProformaDoc({
+        id: m.id,
+        name: m.name || 'Pieza impresa en 3D',
+        technology: m.input_technology || 'FDM',
+        currency: cur,
+        pieces: m.input_pieces || 1,
+        unitPrice: m.result_unitPrice,
+        totalPrice: m.result_totalPrice,
+        thumbUrl: getModelThumbUrl(m.id)
+      });
+    });
+  });
+
+  grid.querySelectorAll('[data-wa-model]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const m = getAllQuotes().find((x) => x.id === btn.getAttribute('data-wa-model'));
+      if (!m) return;
+      const cur = m.result_currencyCode || m.input_currencyCode || 'BOB';
+      shareQuoteViaWhatsApp({
+        name: m.name || 'Pieza impresa en 3D',
+        currency: cur,
+        pieces: m.input_pieces || 1,
+        unitPrice: m.result_unitPrice,
+        totalPrice: m.result_totalPrice
+      });
+    });
+  });
+
+  grid.querySelectorAll('[data-del-model]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const qid = btn.getAttribute('data-del-model');
+      const m = getAllQuotes().find((x) => x.id === qid);
+      if (!qid || !m) return;
+      if (!window.confirm(`¿Eliminar el modelo «${m.name}»?`)) return;
+      state.localQuotes = state.localQuotes.filter((x) => x.id !== qid);
+      delete state.localThumbnails[qid];
+      state.thumbnails.delete(qid);
+      state.cloudRows.delete(`quotes~${qid.replace(/%/g, '%25').replace(/\//g, '%2F')}`);
+      state.cloudRows.delete(`quote_thumbnails~${qid.replace(/%/g, '%25').replace(/\//g, '%2F')}`);
+      if (state.editingQuoteId === qid) clearEditingQuote();
+      persistLocal();
+      renderModels();
+      try {
+        await pushCloudRow('quotes', qid, null, true);
+        await pushCloudRow('quote_thumbnails', qid, null, true);
+      } catch (_) {}
+      toast('Modelo eliminado');
+    });
+  });
 
   grid.querySelectorAll('[data-pick-model-photo]').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -1053,8 +1368,51 @@ document.getElementById('toggle-showcase-btn').addEventListener('click', () => {
 });
 
 /* ---------- Tab 3: Orders, Filaments & Products ---------- */
+const ORDER_STATUS_META = {
+  PENDING: { label: 'Pendiente', cls: 'warn' },
+  IN_PROGRESS: { label: 'En producción', cls: '' },
+  DONE: { label: 'Entregado ✓', cls: 'ok' }
+};
+
+function canChangeOrderStatusOnWeb(order) {
+  if (state.linkedRole === 'seller') return false;
+  if (!order.commercial) return true;
+  try {
+    const parsed = typeof order.commercial === 'string' ? JSON.parse(order.commercial) : order.commercial;
+    return Boolean(parsed && parsed.accepted === true);
+  } catch (_) {
+    return false;
+  }
+}
+
+function buildOrderWhatsAppMessage(order) {
+  const shop = (state.business.name || state.linkedWorkshopName || 'Taller 3D').trim();
+  const status = order.status || 'PENDING';
+  if (status === 'DONE') {
+    return `Hola ${order.customerName}, te escribimos de *${shop}*. ¡Tu pedido *«${order.itemName}»* ya está listo/entregado! Gracias por tu preferencia.`;
+  }
+  if (status === 'IN_PROGRESS') {
+    return `Hola ${order.customerName}, te escribimos de *${shop}*. Tu pedido *«${order.itemName}»* ya se encuentra *en producción*. Te avisaremos apenas esté listo.`;
+  }
+  return `Hola ${order.customerName}, te escribimos de *${shop}* respecto a tu solicitud *«${order.itemName}»*.`;
+}
+
 function renderWorkshop() {
   const container = document.getElementById('workshop-list');
+  const newOrderBtn = document.getElementById('btn-new-order');
+  const ordersBanner = document.getElementById('free-orders-limit-banner');
+  const ordersLimitText = document.getElementById('free-orders-limit-text');
+  if (newOrderBtn) {
+    newOrderBtn.style.display = (state.workshopSubtab === 'orders' && state.linkedRole !== 'seller') ? 'inline-flex' : 'none';
+  }
+  if (ordersBanner && ordersLimitText) {
+    if (state.workshopSubtab !== 'orders' || isCloudProActive()) {
+      ordersBanner.style.display = 'none';
+    } else {
+      ordersBanner.style.display = 'flex';
+      ordersLimitText.textContent = `Plan gratuito Web (iOS/PC): ${state.localOrders.length} de ${FREE_WEB_MAX_ORDERS} pedidos locales usados. Conecta tu Taller Pro en la nube para uso ilimitado.`;
+    }
+  }
   const { matDelta, prodDelta } = computeStockMaps();
 
   if (state.workshopSubtab === 'orders') {
@@ -1064,21 +1422,79 @@ function renderWorkshop() {
       return;
     }
     container.innerHTML = orders.map((o) => {
+      const curStatus = ORDER_STATUS_META[o.status] ? o.status : 'PENDING';
+      const meta = ORDER_STATUS_META[curStatus];
       const digits = (o.customerContact || '').replace(/\D/g, '');
+      const waMsg = encodeURIComponent(buildOrderWhatsAppMessage(o));
       const waBtn = digits.length >= 7
-        ? `<a class="chip" href="https://wa.me/${digits}" target="_blank" rel="noopener">WhatsApp</a>`
+        ? `<a class="chip" href="https://wa.me/${digits}?text=${waMsg}" target="_blank" rel="noopener noreferrer">WhatsApp</a>`
+        : '';
+      const canEditOrder = state.linkedRole !== 'seller';
+      const canFlipStatus = canChangeOrderStatusOnWeb(o);
+      const statusControl = canFlipStatus
+        ? `<select class="order-status-select" data-order-status="${escapeHtml(o.id)}" aria-label="Estado del pedido">
+             <option value="PENDING" ${curStatus === 'PENDING' ? 'selected' : ''}>Pendiente</option>
+             <option value="IN_PROGRESS" ${curStatus === 'IN_PROGRESS' ? 'selected' : ''}>En producción</option>
+             <option value="DONE" ${curStatus === 'DONE' ? 'selected' : ''}>Entregado ✓</option>
+           </select>`
+        : `<span class="badge ${meta.cls}" title="Propuesta comercial pendiente de aceptar en la app">${escapeHtml(meta.label)}</span>`;
+      const delBtn = canEditOrder
+        ? `<button type="button" class="chip danger" data-del-order="${escapeHtml(o.id)}" title="Eliminar pedido">🗑</button>`
         : '';
       return `
         <div class="row-item">
           <div>
-            <strong>${escapeHtml(o.customerName)}</strong> · <span class="badge">${escapeHtml(o.status || 'PENDING')}</span>
+            <strong>${escapeHtml(o.customerName)}</strong> · <span class="badge ${meta.cls}">${escapeHtml(meta.label)}</span>
             <div style="font-size:0.92rem; margin-top:3px;">${escapeHtml(o.itemName)}</div>
             ${o.notes ? `<div style="font-size:0.8rem; color:var(--ink-soft); margin-top:2px;">${escapeHtml(o.notes)}</div>` : ''}
           </div>
-          <div style="display:flex; gap:8px; align-items:center;">${waBtn}</div>
+          <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+            ${statusControl}
+            ${waBtn}
+            ${delBtn}
+          </div>
         </div>
       `;
     }).join('');
+
+    container.querySelectorAll('[data-order-status]').forEach((sel) => {
+      sel.addEventListener('change', async () => {
+        const oid = sel.getAttribute('data-order-status');
+        const nextStatus = sel.value;
+        if (!oid || !ORDER_STATUS_META[nextStatus]) return;
+        const current = getAllOrders().find((x) => x.id === oid);
+        if (!current || !canChangeOrderStatusOnWeb(current)) return;
+        const updated = { ...current, status: nextStatus, updatedAt: Date.now() };
+        const localIdx = state.localOrders.findIndex((x) => x.id === oid);
+        if (localIdx >= 0) state.localOrders[localIdx] = updated;
+        else state.localOrders.unshift(updated);
+        persistLocal();
+        renderWorkshop();
+        try {
+          const synced = await pushCloudRow('customer_orders', oid, updated, false);
+          toast(synced ? `Estado actualizado a «${ORDER_STATUS_META[nextStatus].label}» en la nube` : `Estado actualizado a «${ORDER_STATUS_META[nextStatus].label}»`);
+        } catch (_) {
+          toast('Estado actualizado localmente');
+        }
+      });
+    });
+
+    container.querySelectorAll('[data-del-order]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const oid = btn.getAttribute('data-del-order');
+        const current = getAllOrders().find((x) => x.id === oid);
+        if (!oid || !current) return;
+        if (!window.confirm(`¿Eliminar el pedido de «${current.customerName}»?`)) return;
+        state.localOrders = state.localOrders.filter((x) => x.id !== oid);
+        state.cloudRows.delete(`customer_orders~${oid.replace(/%/g, '%25').replace(/\//g, '%2F')}`);
+        persistLocal();
+        renderWorkshop();
+        try {
+          await pushCloudRow('customer_orders', oid, null, true);
+        } catch (_) {}
+        toast('Pedido eliminado');
+      });
+    });
     return;
   }
 
@@ -1140,20 +1556,26 @@ document.getElementById('close-order-form').addEventListener('click', () => {
   document.getElementById('new-order-form-wrap').style.display = 'none';
 });
 document.getElementById('save-order-btn').addEventListener('click', async () => {
-  const hasCloudWorkshop = Boolean(state.user && state.linkedWorkshopId);
+  if (state.linkedRole === 'seller') {
+    toast('El rol Vendedor de feria no puede registrar pedidos');
+    return;
+  }
+  const hasCloudWorkshop = isCloudProActive();
   if (!hasCloudWorkshop && state.localOrders.length >= FREE_WEB_MAX_ORDERS) {
-    toast(`Límite gratuito Web alcanzado (${FREE_WEB_MAX_ORDERS} pedidos). Conecta tu Taller Pro en la nube.`);
+    toast(`Límite gratuito Web alcanzado (${FREE_WEB_MAX_ORDERS} pedidos). Elimina uno o conecta tu Taller Pro en la nube.`);
     switchTab('tab-cloud', 'Taller en la Nube');
     return;
   }
-  const customerName = document.getElementById('o-customer').value.trim();
-  const itemName = document.getElementById('o-item').value.trim();
+  const customerName = document.getElementById('o-customer').value.trim().slice(0, 120);
+  const itemName = document.getElementById('o-item').value.trim().slice(0, 120);
   if (!customerName || !itemName) {
     toast('Completa el nombre del cliente y el encargo');
     return;
   }
   const now = Date.now();
   const id = crypto.randomUUID();
+  const contactVal = document.getElementById('o-contact').value.trim().slice(0, 120);
+  const notesVal = document.getElementById('o-notes').value.trim().slice(0, 500);
   const orderRow = {
     id,
     customerName,
@@ -1162,9 +1584,10 @@ document.getElementById('save-order-btn').addEventListener('click', async () => 
     createdAt: now,
     updatedAt: now,
     commercial: null,
-    customerContact: document.getElementById('o-contact').value.trim() || null,
+    customerContact: contactVal || null,
     quoteDueAt: null,
-    notes: document.getElementById('o-notes').value.trim() || null,
+    notes: notesVal || null,
+    reminderAt: null,
     requestedItems: null
   };
   state.localOrders.unshift(orderRow);
@@ -1220,6 +1643,7 @@ function subscribeWorkshopRows(workshopId, workshopName, role) {
       }
     });
     renderSpoolSelector();
+    renderCalculation();
     renderModels();
     renderWorkshop();
   }, (err) => {
@@ -1291,6 +1715,7 @@ if (auth) {
       const pill = document.getElementById('sync-status-btn');
       pill.textContent = 'Modo local';
       pill.classList.remove('online');
+      renderCalculation();
       renderModels();
       renderWorkshop();
     }
@@ -1354,6 +1779,7 @@ document.querySelectorAll('.nav-btn').forEach((btn) => {
 });
 document.getElementById('sync-status-btn').addEventListener('click', () => switchTab('tab-cloud', 'Taller en la Nube'));
 document.getElementById('go-pro-from-models')?.addEventListener('click', () => switchTab('tab-cloud', 'Taller en la Nube'));
+document.getElementById('go-pro-from-orders')?.addEventListener('click', () => switchTab('tab-cloud', 'Taller en la Nube'));
 
 function escapeHtml(str) {
   return String(str ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

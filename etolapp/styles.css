@@ -286,6 +286,61 @@ body {
   align-items: center;
   font-size: 0.83rem;
   font-variant-numeric: tabular-nums;
+  gap: 8px;
+}
+.volume-lock-btn {
+  border: 1px dashed var(--oxide);
+  background: rgba(217, 78, 31, 0.08);
+  color: var(--oxide);
+  font-size: 0.75rem;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+.editing-banner {
+  margin-top: 12px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--petrol);
+  background: rgba(29, 94, 140, 0.09);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+.model-actions-row {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+  margin-top: 4px;
+}
+.model-actions-row .chip {
+  font-size: 0.75rem;
+  padding: 4px 9px;
+}
+.chip.danger {
+  color: var(--danger);
+  border-color: rgba(201, 53, 43, 0.45);
+}
+.chip.danger:hover {
+  border-color: var(--danger);
+  background: rgba(201, 53, 43, 0.09);
+}
+.order-status-select {
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 5px 8px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
 }
 
 .ios-banner {
